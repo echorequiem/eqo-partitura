@@ -156,7 +156,7 @@ export function parseTempoWords(xmlText) {
       if (stop) end = stop.beat;
     }
     if (end === null) end = Math.max(f.measureEnd, f.beat + 2);
-    if (end > f.beat) out.ramps.push({ startBeat: f.beat, endBeat: end, to: f.factor });
+    if (end > f.beat) out.ramps.push({ startBeat: f.beat, endBeat: end, to: f.factor, line: f.dashes !== null });
   }
   out.ramps.sort((a, b) => a.startBeat - b.startBeat);
   // the dashed lines themselves (OSMD draws the word but not its line — drawWordLines draws it)
@@ -176,6 +176,14 @@ export function parseTempoWords(xmlText) {
     if (!prev || t.metronome || !prev.metronome) byBeat.set(k, t);
   }
   out.tempos = [...byBeat.entries()].map(([beat, t]) => ({ beat, bpm: t.bpm })).sort((a, b) => a.beat - b.beat);
+  // A score that spells the change out with written tempos ("poco rit." over ♩=128, 123.6, … one every few
+  // beats, often hidden) is played by those tempos alone: the word on top would slow it down a second time,
+  // and a recording of the score drifted away from the notes after each such word. A word without a line also
+  // gives way to a tempo written at its own spot ("accel." on a hidden ♩=64 that holds until "Tempo I").
+  out.ramps = out.ramps.filter((r) => {
+    const from = r.line ? r.startBeat + 1e-6 : r.startBeat - 1e-6;
+    return !out.tempos.some((t) => t.beat > from && t.beat < r.endBeat - 1e-6);
+  });
   return out;
 }
 

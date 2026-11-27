@@ -40,6 +40,14 @@ All notable changes to this project are documented here. The format follows
 - Short confirmations (undo, autosave, templates, tap tempo) appear as a small message at the bottom that goes
   by itself, instead of a dialog.
 
+### Fixed
+- **A recording drifting away from the notes in scores that spell tempo changes out** with written (often
+  hidden) tempos, as MuseScore scores with a played-in tempo do: a word such as "poco rit." or "accel." over
+  those tempos slowed the video down or sped it up a second time, so after each one the notes ran ahead of the
+  music (Chopin's Ballade No. 1: 0.5 s by the middle). Such words now give way to the written tempos, as
+  MuseScore plays them; a word with its own dashed line and no tempos under it still changes the tempo.
+  Checked against MuseScore's own tempo map and two recordings: every note within a few milliseconds.
+
 ## [1.0.1] - 2026-11-22
 
 ### Changed
