@@ -207,6 +207,7 @@ const appState = {
   isScoreLoaded: false,
   showPlayhead: true,
   keyboard: false, // piano keyboard along the bottom of the video (core/keyboardOverlay.js)
+  fingerings: true, // fingerings written in the score (switch on page 3 · View)
   info: { ...DEFAULT_INFO }, // live tempo / notes played in a corner of the video (core/infoOverlay.js)
   leadIn: true, // video only: notes settle in before the music (LEAD_IN_SECONDS) and are wiped away after it
   tempoDiamonds: [], // { id, xPx, ratio, bpm }; ratio = xPx / svg width (zoom-independent)
@@ -410,7 +411,7 @@ function currentLook() {
   const s = collectSettings();
   return {
     activeColor: s.activeColor, activeColor2: s.activeColor2, dualColor: s.dualColor, animTheme: s.animTheme,
-    zoom: s.zoom, showPlayhead: s.showPlayhead, info: s.info, fx: s.fx, keyboard: s.keyboard,
+    zoom: s.zoom, showPlayhead: s.showPlayhead, info: s.info, fx: s.fx, keyboard: s.keyboard, fingerings: s.fingerings,
     bg: { scale: s.bg.scale, opacity: s.bg.opacity, posX: s.bg.posX, posY: s.bg.posY, grayscale: s.bg.grayscale, preset: s.bg.preset }
   };
 }
@@ -1665,6 +1666,7 @@ async function prepareCardsForRender() {
 function setScoreLoading(on) {
   scoreLoadingEl.classList.toggle("hidden", !on);
   zoomRange.disabled = on;
+  fingeringToggle.disabled = on;
   playBtn.disabled = on;
   addDiamondBtn.disabled = on;
   tempoListBtn.disabled = on;
@@ -1720,7 +1722,7 @@ async function ensureScoreLoaded() {
   if (appState.isScoreLoaded) return;
   setScoreLoading(true);
   try {
-    await (await getScoreManager()).loadFromFile(appState.musicFile, Number(zoomRange.value));
+    await (await getScoreManager()).loadFromFile(appState.musicFile, Number(zoomRange.value), { fingerings: appState.fingerings });
     await nextFrame();
     rebuildTimeline();
     engine.setTempoWords(scoreManager.tempoWords); // rit. / rall. / accel. / a tempo written in the score
@@ -1964,6 +1966,35 @@ function syncKeyboardShift() {
 }
 keyboardToggle.addEventListener("change", (e) => setKeyboard(e.target.checked));
 
+// ---- Fingerings (on / off): the score is laid out again, the note size and position are kept ----
+const fingeringToggle = $("fingering-toggle");
+function setFingerings(on) {
+  appState.fingerings = !!on;
+  fingeringToggle.checked = appState.fingerings;
+  if (!scoreManager || !appState.isScoreLoaded || scoreManager.fingerings === appState.fingerings) return;
+  clearTimeout(zoomTimer);
+  zoomTimer = setTimeout(applyZoom, 30); // the same re-layout as a note size change
+}
+fingeringToggle.addEventListener("change", (e) => setFingerings(e.target.checked));
+
+// ---- Page 3 settings: one category at a time (remembered) ----
+const P3_TAB_KEY = "eqo.settingsTab";
+const p3Tabs = $$("#page-3 .p3-tab");
+const p3Panes = $$("#page-3 .p3-pane");
+function showSettingsTab(name) {
+  if (!p3Tabs.some((t) => t.dataset.tab === name)) name = "tempo";
+  p3Tabs.forEach((t) => {
+    const on = t.dataset.tab === name;
+    t.classList.toggle("active", on);
+    t.setAttribute("aria-selected", String(on));
+  });
+  p3Panes.forEach((p) => p.classList.toggle("active", p.dataset.pane === name));
+  try { localStorage.setItem(P3_TAB_KEY, name); } catch (_) { /* storage blocked */ }
+  requestAnimationFrame(refitViewports);
+}
+p3Tabs.forEach((t) => t.addEventListener("click", () => showSettingsTab(t.dataset.tab)));
+try { showSettingsTab(localStorage.getItem(P3_TAB_KEY) || "tempo"); } catch (_) { showSettingsTab("tempo"); }
+
 function setAnimTheme(theme) {
   appState.animTheme = theme;
   if (appState.isScoreLoaded) requestAnimationFrame(() => drawInfoPreview(engine.getTime()));
@@ -2007,14 +2038,15 @@ async function applyZoom() {
   }
   const session = beginZoomSession();
   const target = fittedZoom();
-  if (!scoreManager || !appState.isScoreLoaded || Math.abs(target / 100 - scoreManager.currentZoom) < 1e-6) {
+  if (!scoreManager || !appState.isScoreLoaded ||
+    (Math.abs(target / 100 - scoreManager.currentZoom) < 1e-6 && scoreManager.fingerings === appState.fingerings)) {
     endZoomSession();
     return;
   }
   zoomBusy = true;
   setScoreLoading(true);
   try {
-    await scoreManager.setZoom(target);
+    await scoreManager.setZoom(target, { fingerings: appState.fingerings });
     osmdContainer.style.transform = "";
     await nextFrame();
     rebuildTimeline(); // same musical timing, new x positions
@@ -2940,6 +2972,7 @@ function collectSettings() {
     showPlayhead: appState.showPlayhead,
     info: { ...appState.info },
     keyboard: appState.keyboard,
+    fingerings: appState.fingerings,
     diamonds: appState.tempoDiamonds.map((d) => ({ id: d.id, ratio: d.ratio, bpm: d.bpm })),
     bg: {
       scale: appState.bgSettings.scale,
@@ -2994,6 +3027,7 @@ function applySettings(s, { keepCards = false } = {}) {
   setPlayhead(s.showPlayhead !== false);
   setInfo(normalizeInfo(s.info));
   setKeyboard(!!s.keyboard);
+  setFingerings(s.fingerings !== false); // older projects: as written
   if (s.bg) {
     Object.assign(appState.bgSettings, {
       scale: s.bg.scale ?? 100,

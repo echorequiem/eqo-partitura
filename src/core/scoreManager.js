@@ -56,11 +56,11 @@ export class ScoreManager {
       drawLyricist: false,
       drawCredits: false,
       drawFingerings: true, // as written (MuseScore: above the upper voice, below the lower one)
-      drawMeasureNumbers: true, // every few bars (_applyRules)
+      drawMeasureNumbers: false, // never in the video
       defaultFontFamily: SCORE_FONT // MuseScore's text font, notation only
     });
 
-    this.measureNumberEvery = 5;
+    this.fingerings = true;
     this.tempoWords = { ramps: [], resets: [], tempos: [], lines: [], marks: [] };
     this._applyRules();
     this.currentZoom = 0.7;
@@ -78,12 +78,8 @@ export class ScoreManager {
     r.RenderComposer = false;
     r.RenderLyricist = false;
     r.RenderPartNames = false;
-    // Bar numbers: a scrolling strip has no line starts, so they come every few bars (5, one of MuseScore's own
-    // choices), or every bar / never when the score asks for it (<measure-numbering>).
-    r.RenderMeasureNumbers = this.measureNumberEvery > 0;
-    r.RenderMeasureNumbersOnlyAtSystemStart = false;
-    if (this.measureNumberEvery > 0) r.MeasureNumberLabelOffset = this.measureNumberEvery;
-    r.RenderFingerings = true;
+    r.RenderMeasureNumbers = false; // never in the video
+    r.RenderFingerings = this.fingerings;
     r.DefaultFontFamily = SCORE_FONT;
     r.VexFlowTextFontFamily = SCORE_FONT; // metronome marks, fingerings left or right of notes …
   }
@@ -113,7 +109,8 @@ export class ScoreManager {
       .trim();
   }
 
-  async loadFromFile(file, zoom = 0.7) {
+  async loadFromFile(file, zoom = 0.7, { fingerings = this.fingerings } = {}) {
+    this.fingerings = !!fingerings;
     this.currentZoom = this._normalizeZoom(zoom);
     this.osmd.zoom = this.currentZoom;
 
@@ -139,8 +136,6 @@ export class ScoreManager {
     } catch (err) {
       console.warn("[tempo words] not read:", err && err.message);
     }
-    const numbering = xmlText && /<measure-numbering[^>]*>\s*(none|measure|system)\s*</.exec(xmlText);
-    this.measureNumberEvery = numbering ? { none: 0, measure: 1, system: 5 }[numbering[1]] : 5;
 
     try {
       await ensureScoreFont(); // text widths are measured during layout
@@ -192,10 +187,14 @@ export class ScoreManager {
     return { hasInfo: !!sheet.HasBPMInfo, startBpm, changes };
   }
 
-  async setZoom(zoom) {
+  /** New note size (and fingerings on / off: that needs the score laid out again, not only redrawn). */
+  async setZoom(zoom, { fingerings } = {}) {
     this.currentZoom = this._normalizeZoom(zoom);
     this.osmd.zoom = this.currentZoom;
+    const relayout = typeof fingerings === "boolean" && fingerings !== this.fingerings;
+    if (typeof fingerings === "boolean") this.fingerings = fingerings;
     this._applyRules();
+    if (relayout) this.osmd.updateGraphic();
     await this.osmd.render();
     this._fixSvgSize();
     this._joinTempoMarks();

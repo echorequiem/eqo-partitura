@@ -392,34 +392,42 @@
               </div>
             </article>
 
-            <div class="settings-strip">
-              <article class="d-card d-rise" style="--i:2">
-                <div class="row"><span class="d-label sec" data-i18n="diamondTitle"></span><span id="lbl-diamond-count" class="d-chip"></span></div>
+            <!-- settings in one card, one category at a time -->
+            <article class="d-card settings-panel d-rise" style="--i:2">
+              <div class="seg tabs p3-tabs" role="tablist">
+                <button type="button" class="pill p3-tab active" data-tab="tempo" data-i18n="tabTempoMap"></button>
+                <button type="button" class="pill p3-tab" data-tab="timing" data-i18n="secTempo"></button>
+                <button type="button" class="pill p3-tab" data-tab="view" data-i18n="secView"></button>
+                <button type="button" class="pill p3-tab" data-tab="info" data-i18n="secOverlay"></button>
+              </div>
+
+              <!-- tempo map: diamonds, the tempo curve, start tempo, music offset -->
+              <div class="p3-pane active" data-pane="tempo">
                 <div class="diamond-row">
                   <button id="add-diamond-btn" class="d-btn is-sm" data-i18n="diamond"></button>
                   <button id="tempo-list-btn" class="d-btn is-sm" data-i18n="tempoListBtn"></button>
+                  <span id="lbl-diamond-count" class="d-chip"></span>
                 </div>
                 <div id="diamond-track" class="diamond-track" data-i18n-title="tlTrackHint"><canvas id="tempo-curve" class="tempo-curve"></canvas><i id="tempo-curve-head" class="tempo-curve-head"></i></div>
                 <div class="inline-fields">
                   <label class="num-field"><span data-i18n="baseBpm"></span><input type="number" id="bpm-input" class="d-input num-input" value="120" min="20" max="400" step="any" /></label>
                   <label class="num-field" id="audio-offset-mini" style="display: none;"><span data-i18n="audioOffsetShort"></span><input type="number" id="audio-offset-input-3" class="d-input num-input" value="0" step="0.05" min="-600" max="600" /></label>
                 </div>
-              </article>
+              </div>
 
-              <article class="d-card d-rise" style="--i:3">
-                <span class="d-label sec" data-i18n="secTempo"></span>
+              <!-- timing: fermatas, tap tempo ("Set" makes it the start tempo or a diamond here) -->
+              <div class="p3-pane" data-pane="timing">
                 <label class="slider-row"><span><span data-i18n="fermataStretch"></span><b class="d-mono d-accent">×<span id="fermata-val">2.00</span></b></span>
                   <input type="range" class="d-range" id="fermata-range" min="1" max="6" step="0.05" value="2" /></label>
-                <!-- tap tempo: tap along with the recording (button or T); "Set" makes it the start tempo or a diamond here -->
                 <div class="tap-row">
                   <button id="tap-btn" class="d-btn is-sm tap-btn" data-i18n-title="tapHint"><span data-i18n="tapTempo"></span> <kbd>T</kbd></button>
                   <b id="tap-bpm" class="d-mono d-accent tap-bpm">♩ —</b>
                   <button id="tap-apply" class="d-btn is-sm is-positive" disabled data-i18n="tapApply"></button>
                 </div>
-              </article>
+              </div>
 
-              <article class="d-card d-rise" style="--i:4">
-                <span class="d-label sec" data-i18n="secView"></span>
+              <!-- view: theme, note size, playhead, keyboard, fingerings -->
+              <div class="p3-pane" data-pane="view">
                 <div class="row">
                   <span data-i18n="animTheme"></span>
                   <div class="seg" id="anim-theme-group">
@@ -431,11 +439,11 @@
                   <input type="range" class="d-range" id="zoom-range" min="30" max="150" value="70" /></label>
                 <label class="row"><span data-i18n="playhead"></span><input type="checkbox" class="d-toggle" id="playhead-toggle" checked /></label>
                 <label class="row"><span data-i18n="keyboardView"></span><input type="checkbox" class="d-toggle" id="keyboard-toggle" /></label>
-              </article>
+                <label class="row"><span data-i18n="fingerings"></span><input type="checkbox" class="d-toggle" id="fingering-toggle" checked /></label>
+              </div>
 
-              <!-- live values in a corner of the video (optional): tempo and notes played -->
-              <article class="d-card d-rise" style="--i:5">
-                <span class="d-label sec" data-i18n="secOverlay"></span>
+              <!-- live values in a corner of the video (optional): notes played, speed, tempo -->
+              <div class="p3-pane" data-pane="info">
                 <label class="row"><span data-i18n="ovNotes"></span><input type="checkbox" class="d-toggle" id="info-notes-toggle" /></label>
                 <label class="row"><span data-i18n="ovSpeed"></span><input type="checkbox" class="d-toggle" id="info-speed-toggle" /></label>
                 <label class="row"><span data-i18n="ovTempo"></span><input type="checkbox" class="d-toggle" id="info-bpm-toggle" /></label>
@@ -448,8 +456,8 @@
                     <button class="pill-mini" data-corner="br" data-i18n-title="ovBR">↘</button>
                   </div>
                 </div>
-              </article>
-            </div>
+              </div>
+            </article>
           </div>
 
           <!-- glass player bar -->

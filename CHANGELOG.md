@@ -29,10 +29,12 @@ All notable changes to this project are documented here. The format follows
   recording 5 % faster than the score: 105); "Read again from the score" brings back the written tempos, and
   all diamonds can be deleted in one go (Ctrl+Z brings them back).
 
-- **Fingerings and bar numbers in the score:** fingerings are drawn as written (above the upper voice, below the
-  lower one, as MuseScore does), and bar numbers every five bars (every bar, or none, when the score asks for it).
+- **Fingerings (page 3 · View, on by default):** the fingerings of the score are drawn as written (above the
+  upper voice, below the lower one, as MuseScore does); the switch turns them off. Bar numbers are never drawn.
 
 ### Changed
+- **Page 3 settings in one compact card with tabs** (Tempo map · Timing · View · Video info): one category at a
+  time, laid out across the width, so the preview gets more room. The last tab used is remembered.
 - **Tempo marks on one line:** a tempo mark of words and a metronome mark ("Più mosso (♩ = 176)") is drawn on one
   line in the font of its words, as in MuseScore; before, its pieces were stacked ("Più mosso (" under "= 176)").
 - **Live info in MuseScore's text font** (Edwin, the font of the words in the score) instead of Cormorant.
