@@ -29,8 +29,9 @@ All notable changes to this project are documented here. The format follows
   are cut into equal arcs that turn in opposite directions ring by ring (symmetric through the centre) and fill
   with the accent from the centre as the video progresses; when it is done they slow down, close into full rings
   and draw together into a small emblem of five rings while one pulse of the accent runs outwards (about 1 s).
-- **Speed changes once a measure:** the live speed is the average of the measure playing (note heads / the
-  measure's length), so it can be read; before, it was measured over the last two seconds and kept changing.
+- **Speed is a count, once a second:** the live speed is the number of note heads struck in the last whole
+  second of the music (each note of a chord and both hands count, a tied note only where it is struck). It
+  changes once a second, so it can be read; before, it was measured over the last two seconds and kept changing.
 - **Live info reads on light pictures:** on a light background (the light score theme, a beige or white picture)
   the type turns dark with a light shadow. The video measures the corner twice a second.
 - **Keyboard drawn in depth:** front faces, bevelled black keys and their shadows; every edge on a whole pixel,

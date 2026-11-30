@@ -9,7 +9,6 @@
 export const INFO_CORNERS = ["tl", "tr", "bl", "br"];
 export const DEFAULT_INFO = { notes: false, speed: false, bpm: false, corner: "tl" };
 export const INFO_FONT = `"Cormorant Garamond Variable", "Cormorant Garamond", Georgia, serif`;
-const SPEED_WINDOW = 2; // s
 
 /** Normalised overlay settings (older projects have none). */
 export function normalizeInfo(s) {
@@ -58,11 +57,7 @@ export function ensureInfoFont() {
 export function infoValues(pb, t) {
   const time = Math.max(0, Math.min(t, pb.totalDuration || 0));
   const played = pb.notesPlayedAt(time);
-  let speed = pb.measureSpeedAt ? pb.measureSpeedAt(time) : null;
-  if (speed === null) { // no measures known: the last two seconds
-    const w = Math.max(0.5, Math.min(SPEED_WINDOW, time));
-    speed = (played - pb.notesPlayedAt(time - w)) / w;
-  }
+  const speed = pb.speedAt(time); // notes struck in the last whole second
   return { played, total: pb.totalNotes || 0, speed, bpm: pb.tempoAt(time) };
 }
 
