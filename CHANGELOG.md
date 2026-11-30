@@ -8,10 +8,17 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - **Tempo marks with the note as a music-font character** (MuseScore 4.7: "Coda. A tempo, sempre più forte (♩ = 182)",
   "Più mosso (♩ = 176)"): the brackets were empty and the pieces stacked; they are now on one line with the note drawn in.
-- **Taskbar icon (Windows):** the packaged window now carries the app icon itself; the taskbar showed a blank icon.
+- **Taskbar icon (Windows):** Windows takes it from the Start-menu shortcut that carries the app's ID; a shortcut
+  made while the portable .exe ran pointed at its temporary copy (deleted on quit), so the icon was blank. The app
+  now makes or repairs that shortcut at start, pointing at the .exe the user started, with its icon.
 - **Automatic note size fits exactly:** it also works without the keyboard and the live info (a large note size
   no longer cuts the score off at the top or bottom), keeps a small margin above and below, and fills the free
   room to within a few pixels — the same in the preview and the video.
+
+### Added
+- **Installer for Windows (Eqo-Partitura-Setup.exe):** installs with one click for the current user (no
+  administrator rights), with Start-menu and desktop shortcuts; the installed app starts without unpacking
+  itself every time. The portable Eqo-Partitura.exe stays available.
 
 ### Changed
 - **Faster start:** the portable .exe unpacks the app on every start; it now uses a ZIP package (unpacks in

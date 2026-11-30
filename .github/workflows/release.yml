@@ -1,7 +1,8 @@
 name: Release
 
 # Builds the single-file apps:
-#   Windows: Eqo-Partitura.exe              (portable, x64)
+#   Windows: Eqo-Partitura-Setup.exe        (installer, x64 — starts fast)
+#            Eqo-Partitura.exe              (portable, x64 — no install)
 #   Linux:   Eqo-Partitura-x86_64.AppImage  (static AppImage runtime, no libfuse2 needed)
 #
 #  - tag like v1.0.0 -> both attached to a new GitHub Release (a "-" in the tag, e.g. v1.1.0-beta.1, = pre-release)
@@ -39,7 +40,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Build Eqo-Partitura.exe
+      - name: Build Eqo-Partitura-Setup.exe and Eqo-Partitura.exe
         run: |
           npx vite build
           npx electron-builder --win --publish never
@@ -48,7 +49,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: Eqo-Partitura.exe
+          path: |
+            Eqo-Partitura-Setup.exe
+            Eqo-Partitura.exe
 
   linux:
     if: github.event_name == 'push' || inputs.platforms != 'windows'
@@ -121,6 +124,7 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
+            out/Eqo-Partitura-Setup.exe
             out/Eqo-Partitura.exe
             out/Eqo-Partitura-x86_64.AppImage
 
@@ -132,6 +136,6 @@ jobs:
         run: |
           cd out
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
-          for f in Eqo-Partitura.exe Eqo-Partitura-x86_64.AppImage; do
+          for f in Eqo-Partitura-Setup.exe Eqo-Partitura.exe Eqo-Partitura-x86_64.AppImage; do
             if [ -f "$f" ]; then gh release upload "$TAG" "$f" --clobber --repo "$GITHUB_REPOSITORY"; fi
           done

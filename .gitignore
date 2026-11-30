@@ -7,6 +7,7 @@ dist-ssr/
 release/
 *.blockmap
 Eqo-Partitura.exe
+Eqo-Partitura-Setup.exe
 *.AppImage
 smoke/
 

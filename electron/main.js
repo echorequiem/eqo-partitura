@@ -119,6 +119,37 @@ function resolveWindowIcon() {
   return fs.existsSync(p) ? p : undefined;
 }
 
+const APP_ID = "com.echomasterworks.eqopartitura";
+
+/**
+ * Windows takes the taskbar icon from the Start-menu shortcut that carries the app's ID, not from the window. A
+ * shortcut made while the portable .exe was running pointed at its temporary copy, which is deleted when the app
+ * quits: blank icon from then on. The shortcut is made (or repaired) to point at the .exe the user started, with
+ * its icon. A shortcut whose target still exists (e.g. the installed app's) is left alone.
+ */
+function repairStartMenuShortcut() {
+  if (process.platform !== "win32" || !app.isPackaged) return;
+  const launcher = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  const lnk = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", "Eqo Partitura.lnk");
+  try {
+    let operation = "create";
+    if (fs.existsSync(lnk)) {
+      const cur = shell.readShortcutLink(lnk);
+      if (cur.target && fs.existsSync(cur.target) && cur.appUserModelId === APP_ID) return;
+      operation = "replace";
+    }
+    shell.writeShortcutLink(lnk, operation, {
+      target: launcher,
+      icon: launcher,
+      iconIndex: 0,
+      appUserModelId: APP_ID,
+      description: "Eqo Partitura"
+    });
+  } catch (err) {
+    console.warn("[shortcut]", err && err.message);
+  }
+}
+
 let mainWindow = null;
 let splashWindow = null;
 // CRITICAL: the splash reports via its title: "echo:start" (show it) and "echo:done" (open the main window).
@@ -232,7 +263,7 @@ function createWindow({ withSplash = false } = {}) {
     const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
     try {
       mainWindow.setAppDetails({
-        appId: "com.echomasterworks.eqopartitura",
+        appId: APP_ID,
         appIconPath: exe,
         appIconIndex: 0,
         relaunchCommand: `"${exe}"`,
@@ -342,7 +373,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
-    if (process.platform === "win32") app.setAppUserModelId("com.echomasterworks.eqopartitura");
+    if (process.platform === "win32") app.setAppUserModelId(APP_ID);
+    repairStartMenuShortcut();
     if (app.isPackaged) Menu.setApplicationMenu(null); // no reload / devtools shortcuts in release builds
 
     registerAppProtocol();
