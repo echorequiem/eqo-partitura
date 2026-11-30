@@ -84,7 +84,7 @@ async function inflate(b, e) {
 // --- the words and their positions ---
 /** Gradual tempo changes of a MusicXML score (see the top of this file). */
 export function parseTempoWords(xmlText) {
-  const out = { ramps: [], resets: [], tempos: [], lines: [] };
+  const out = { ramps: [], resets: [], tempos: [], lines: [], marks: [] };
   if (!xmlText) return out;
   const doc = new DOMParser().parseFromString(xmlText, "application/xml");
   const part = doc.querySelector("part");
@@ -137,6 +137,20 @@ export function parseTempoWords(xmlText) {
           if (lastWords && lastWords.dashes === null) { lastWords.dashes = num; wordLines.push(lastWords); }
         }
         if (dash && dash.getAttribute("type") === "stop") dashStops.push({ beat, number: dash.getAttribute("number") || "1" });
+        // a tempo mark of words and a metronome mark, e.g. "Più mosso (" ♩ = 176 ")" — one line in MuseScore
+        const parts = [];
+        for (const dt of el.querySelectorAll(":scope > direction-type")) {
+          for (const c of dt.children) {
+            if (c.tagName === "words" && c.textContent.trim()) parts.push({ kind: "words", text: c.textContent });
+            else if (c.tagName === "metronome" && c.getAttribute("print-object") !== "no") {
+              const pm = c.querySelector("per-minute");
+              if (pm && pm.textContent.trim()) parts.push({ kind: "metronome", perMinute: pm.textContent.trim() });
+            }
+          }
+        }
+        if (parts.some((p) => p.kind === "words") && parts.some((p) => p.kind === "metronome")) {
+          out.marks.push({ beat, parts, below: el.getAttribute("placement") === "below" });
+        }
         readSound(el, beat);
       } else if (tag === "sound") {
         readSound(el, measureStart + cursor / divisions);
@@ -185,6 +199,94 @@ export function parseTempoWords(xmlText) {
     return !out.tempos.some((t) => t.beat > from && t.beat < r.endBeat - 1e-6);
   });
   return out;
+}
+
+// --- tempo marks of words and a metronome mark, on one line ---
+/**
+ * OSMD draws the words of a tempo mark ("Più mosso (", ")") and its metronome mark (♩ = 176) as separate pieces
+ * and stacks them; MuseScore writes them on one line: "Più mosso (♩ = 176)". The pieces are moved onto one line
+ * here, at the height of the highest one (the lowest one for a mark below the staff), in the font of the words.
+ * @param marks parseTempoWords(...).marks
+ */
+export function joinTempoMarks(containerEl, marks) {
+  const svg = containerEl && containerEl.querySelector("svg");
+  if (!svg || !marks || !marks.length) return;
+  const words = [...svg.querySelectorAll("g.osmd-tempo > text, g.osmd-words > text, g.vf-text > text")];
+  const metros = [...svg.querySelectorAll("g.vf-bpm")];
+  const used = new Set();
+  // VexFlow draws the note of a metronome mark beside its text group, both inside g.vf-stavetempo: move them together
+  const holder = (m) => (m.parentNode && /\bvf-stavetempo\b/.test(m.parentNode.getAttribute("class") || "") ? m.parentNode : m);
+  const center = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  for (const mark of marks) {
+    // the drawn metronome mark(s) of this value; the words nearest to each
+    const value = mark.parts.find((p) => p.kind === "metronome").perMinute;
+    let best = null;
+    for (const m of metros) {
+      if (used.has(m)) continue;
+      const t = m.querySelector("text");
+      if (!t || !t.textContent.includes(value)) continue;
+      const c0 = center(m);
+      const pieces = [];
+      let cost = 0;
+      const taken = new Set();
+      for (const p of mark.parts) {
+        if (p.kind === "metronome") { pieces.push({ el: holder(m), text: t, kind: "metronome" }); continue; }
+        const want = norm(p.text);
+        let w = null;
+        let wd = Infinity;
+        for (const el of words) {
+          if (used.has(el) || taken.has(el) || norm(el.textContent) !== want) continue;
+          const d = dist(center(el), c0);
+          if (d < wd) { wd = d; w = el; }
+        }
+        if (!w) { cost = Infinity; break; }
+        taken.add(w);
+        cost += wd;
+        pieces.push({ el: w, text: w, kind: "words" });
+      }
+      if (cost < (best ? best.cost : Infinity) && cost < 400) best = { cost, pieces };
+    }
+    if (!best) continue;
+    const pieces = best.pieces;
+    pieces.forEach((p) => used.add(p.kind === "metronome" ? p.el.querySelector("g.vf-bpm") || p.el : p.el));
+    const first = pieces.find((p) => p.kind === "words").text;
+    const fontSize = first.getAttribute("font-size") || "20px";
+    const em = parseFloat(fontSize) || 20;
+    // the metronome text in the font of the words (the note glyph keeps its size)
+    for (const p of pieces) {
+      if (p.kind !== "metronome") continue;
+      p.text.setAttribute("font-size", fontSize);
+      p.text.setAttribute("font-weight", first.getAttribute("font-weight") || "normal");
+      p.text.setAttribute("font-style", first.getAttribute("font-style") || "normal");
+    }
+    const baselineOf = (p) => Number(p.text.getAttribute("y")) || 0;
+    const ys = pieces.map(baselineOf);
+    const baseline = mark.below ? Math.max(...ys) : Math.min(...ys);
+    let cursor = null; // right edge so far (user units)
+    let prevText = "";
+    for (const p of pieces) {
+      let bb;
+      try { bb = p.el.getBBox(); } catch (_) { bb = null; }
+      if (!bb) continue;
+      const txt = p.kind === "words" ? p.text.textContent : "";
+      let dx = 0;
+      if (cursor === null) {
+        dx = 0; // the first piece stays where OSMD put it (horizontally)
+      } else {
+        // no space after "(" or before ")" / "," — a word space otherwise
+        const tight = /[(\s]$/.test(prevText) || /^[)\],.;:\s]/.test(txt);
+        dx = cursor + (tight ? em * 0.08 : em * 0.3) - bb.x;
+      }
+      const dy = baseline - baselineOf(p);
+      if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+        const orig = p.el.getAttribute("transform") || "";
+        p.el.setAttribute("transform", `translate(${dx.toFixed(2)} ${dy.toFixed(2)}) ${orig}`.trim());
+      }
+      cursor = bb.x + dx + bb.width;
+      prevText = p.kind === "words" ? txt : "♩ = " + p.text.textContent;
+    }
+  }
 }
 
 // --- drawing the dashed lines into the score ---

@@ -133,6 +133,13 @@ const scoreLoadingEl = $("score-loading");
 const diamondTrack = $("diamond-track");
 const lblDiamondCount = $("lbl-diamond-count");
 const addDiamondBtn = $("add-diamond-btn");
+const tempoCurve = $("tempo-curve");
+const tempoCurveHead = $("tempo-curve-head");
+const tempoListBtn = $("tempo-list-btn");
+const tempoListModal = $("tempo-list-modal");
+const tlList = $("tl-list");
+const tlScaleInput = $("tl-scale");
+const tlRereadBtn = $("tl-reread");
 const diamondModal = $("diamond-modal");
 const modalBpmInput = $("modal-bpm-input");
 const modalSaveBtn = $("modal-save-btn");
@@ -256,7 +263,7 @@ const engine = new PlaybackEngine({
   },
   onPlay: (t) => audioSyncPlay(t),
   onStop: () => audioSyncStop(),
-  onTick: (t) => { updateTimeUi(t); drawInfoPreview(t); }
+  onTick: (t) => { updateTimeUi(t); drawInfoPreview(t); updateTempoCurveHead(t); }
 });
 const renderEngine = new RenderEngine({
   playbackEngine: engine,
@@ -718,6 +725,7 @@ function setAppTheme(theme) {
   document.body.classList.remove("dark-theme", "light-theme");
   document.body.classList.add(theme === "dark" ? "dark-theme" : "light-theme");
   document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
+  drawTempoCurve();
   themeButtons.forEach((b) => {
     const on = b.dataset.apptheme === theme;
     b.classList.toggle("active", on);
@@ -1659,6 +1667,7 @@ function setScoreLoading(on) {
   zoomRange.disabled = on;
   playBtn.disabled = on;
   addDiamondBtn.disabled = on;
+  tempoListBtn.disabled = on;
 }
 
 function syncDiamondPositions() {
@@ -1724,6 +1733,7 @@ async function ensureScoreLoaded() {
     }
     appState.isScoreLoaded = true;
     syncKeyboardShift();
+    drawTempoCurve(); // the diamonds were laid out before the score counted as loaded
     undoReset();
   } finally {
     setScoreLoading(false);
@@ -1860,7 +1870,7 @@ resetBtn.addEventListener("click", () => {
   playBtn.textContent = tr("play");
 });
 
-bpmInput.addEventListener("input", (e) => engine.setBpm(e.target.value));
+bpmInput.addEventListener("input", (e) => { engine.setBpm(e.target.value); drawTempoCurve(); });
 
 // ---- Fermata stretch (default ×2.0, as MuseScore 4) ----
 function setFermataStretch(value) {
@@ -2098,20 +2108,11 @@ modalDeleteBtn.addEventListener("click", () => {
 });
 
 function renderAllDiamonds() {
-  diamondTrack.innerHTML = "";
   scoreDiamondsLayer.innerHTML = "";
   lblDiamondCount.textContent = tr("diamondCount", { n: appState.tempoDiamonds.length });
 
+  let labelRight = -Infinity;
   appState.tempoDiamonds.sort((a, b) => a.xPx - b.xPx).forEach((d) => {
-    const stripMarker = document.createElement("div");
-    stripMarker.className = "diamond-marker";
-    stripMarker.style.left = `${clamp((d.ratio || 0) * 100, 0, 100)}%`;
-    stripMarker.addEventListener("click", (evt) => {
-      evt.stopPropagation();
-      openDiamondModal({ isEdit: true, existingDiamond: d });
-    });
-    diamondTrack.appendChild(stripMarker);
-
     const scorePin = document.createElement("div");
     scorePin.className = "score-diamond-pin";
     scorePin.style.left = `${d.xPx}px`;
@@ -2119,7 +2120,13 @@ function renderAllDiamonds() {
     shape.className = "score-diamond-shape";
     const label = document.createElement("div");
     label.className = "score-diamond-label";
-    label.textContent = `♩=${Number(d.bpm)}`;
+    const text = `♩=${Number(d.bpm)}`;
+    label.textContent = text;
+    scorePin.title = text;
+    // a tempo every beat or two: a label only where it has room (estimated width of the mono label)
+    const w = 14 + text.length * 6.2;
+    if (d.xPx - w / 2 < labelRight + 4) scorePin.classList.add("no-label");
+    else labelRight = d.xPx + w / 2;
     scorePin.append(shape, label);
     scorePin.addEventListener("click", (evt) => {
       evt.stopPropagation();
@@ -2127,7 +2134,274 @@ function renderAllDiamonds() {
     });
     scoreDiamondsLayer.appendChild(scorePin);
   });
+  drawTempoCurve();
+  if (tempoListModal.style.display === "flex") refreshTempoListTimes();
 }
+
+// ---- Tempo curve (the strip in the tempo map card): the tempo over the whole piece; click or drag = go there ----
+const curvePad = () => diamondTrack.clientHeight / 2; // the strip's round ends
+const diamondRatio = (d) => {
+  if (typeof d.ratio === "number") return clamp(d.ratio, 0, 1);
+  const svgW = appState.layout && appState.layout.svgW;
+  return svgW ? clamp(d.xPx / svgW, 0, 1) : 0;
+};
+function drawTempoCurve() {
+  const w = diamondTrack.clientWidth;
+  const h = diamondTrack.clientHeight;
+  if (!w || !h) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (tempoCurve.width !== Math.round(w * dpr) || tempoCurve.height !== Math.round(h * dpr)) {
+    tempoCurve.width = Math.round(w * dpr);
+    tempoCurve.height = Math.round(h * dpr);
+  }
+  const ctx = tempoCurve.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!appState.isScoreLoaded) { tempoCurveHead.style.display = "none"; return; }
+  const pts = [{ r: 0, bpm: Number(bpmInput.value) || 120 }]
+    .concat(appState.tempoDiamonds.map((d) => ({ r: diamondRatio(d), bpm: Number(d.bpm) || 0 })).filter((p) => p.bpm > 0))
+    .sort((a, b) => a.r - b.r);
+  let lo = Math.min(...pts.map((p) => p.bpm));
+  let hi = Math.max(...pts.map((p) => p.bpm));
+  if (hi - lo < 1) { lo -= 10; hi += 10; } // one tempo: a flat line in the middle
+  const padX = curvePad();
+  const padY = 7;
+  const X = (r) => padX + r * (w - 2 * padX);
+  const Y = (bpm) => h - padY - ((bpm - lo) / (hi - lo)) * (h - 2 * padY);
+  const trace = () => {
+    ctx.moveTo(0, Y(pts[0].bpm));
+    for (let i = 1; i < pts.length; i++) { ctx.lineTo(X(pts[i].r), Y(pts[i - 1].bpm)); ctx.lineTo(X(pts[i].r), Y(pts[i].bpm)); }
+    ctx.lineTo(w, Y(pts[pts.length - 1].bpm));
+  };
+  const accent = getComputedStyle(diamondTrack).getPropertyValue("--ana").trim() || "#9a15ee";
+  ctx.beginPath();
+  trace();
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.globalAlpha = 0.2;
+  ctx.fillStyle = accent;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  trace();
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = accent;
+  ctx.stroke();
+  // the diamonds themselves while they are far enough apart to be seen one by one
+  const n = pts.length - 1;
+  if (n > 0 && (w - 2 * padX) / n >= 12) {
+    ctx.fillStyle = accent;
+    for (const p of pts.slice(1)) {
+      ctx.save();
+      ctx.translate(X(p.r), Y(p.bpm));
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.restore();
+    }
+  }
+  updateTempoCurveHead(engine.getTime());
+}
+function updateTempoCurveHead(t) {
+  const svgW = appState.layout && appState.layout.svgW;
+  const w = diamondTrack.clientWidth;
+  if (!svgW || !w || !appState.isScoreLoaded) { tempoCurveHead.style.display = "none"; return; }
+  const st = engine.getStateAtTime(Math.max(0, t || 0));
+  const r = clamp((st.x || 0) / svgW, 0, 1);
+  const padX = curvePad();
+  tempoCurveHead.style.display = "";
+  tempoCurveHead.style.transform = `translateX(${(padX + r * (w - 2 * padX)).toFixed(1)}px)`;
+}
+let curveDragging = false;
+function seekFromCurve(e, silent) {
+  const svgW = appState.layout && appState.layout.svgW;
+  if (!svgW || !appState.isScoreLoaded) return;
+  const rect = diamondTrack.getBoundingClientRect();
+  const padX = rect.height / 2;
+  const r = clamp((e.clientX - rect.left - padX) / Math.max(1, rect.width - 2 * padX), 0, 1);
+  seekTo(engine.getTimeAtX(r * svgW), silent ? { silent: true } : undefined);
+}
+diamondTrack.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || !appState.isScoreLoaded || addDiamondBtn.disabled) return;
+  curveDragging = true;
+  try { diamondTrack.setPointerCapture(e.pointerId); } catch (_) { /* not capturable */ }
+  seekFromCurve(e, true);
+});
+diamondTrack.addEventListener("pointermove", (e) => { if (curveDragging) seekFromCurve(e, true); });
+diamondTrack.addEventListener("pointerup", (e) => {
+  if (!curveDragging) return;
+  curveDragging = false;
+  seekFromCurve(e, false); // resync the music
+});
+diamondTrack.addEventListener("pointercancel", () => { curveDragging = false; });
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => drawTempoCurve()).observe(diamondTrack);
+
+// ---- Tempo list: every diamond with its bar and time — edit, delete, go there; all tempos at once ----
+let tlRows = []; // { d, place, time }; d null = the start tempo
+/** Bar numbers of the score as written (a pickup bar is 0): [{ beat, num }]. */
+function measureTable() {
+  const out = [];
+  try {
+    for (const m of scoreManager.osmd.Sheet.SourceMeasures) out.push({ beat: m.AbsoluteTimestamp.RealValue * 4, num: m.MeasureNumber });
+  } catch (_) { /* no score */ }
+  return out;
+}
+function measureAtBeat(table, beat) {
+  let num = null;
+  for (const m of table) {
+    if (m.beat <= beat + 1e-6) num = m.num;
+    else break;
+  }
+  return num;
+}
+/** The first note a diamond applies to (the same rule as the timing: notes at or after its x). */
+function tempoRowStep(d) {
+  const steps = engine.timedSteps || [];
+  if (!steps.length) return null;
+  if (!d) return steps[0];
+  return steps.find((st) => st.x >= d.xPx - 1e-6) || steps[steps.length - 1];
+}
+function refreshTempoListTimes() {
+  const table = measureTable();
+  for (const r of tlRows) {
+    const st = tempoRowStep(r.d);
+    if (!r.d) r.place.textContent = tr("tlStart");
+    else {
+      const n = st ? measureAtBeat(table, st.beat) : null;
+      r.place.textContent = n === null ? "—" : tr("tlMeasure", { n });
+    }
+    r.time.textContent = st ? formatClock(st.startTime) : "";
+  }
+}
+function renderTempoList() {
+  tlList.textContent = "";
+  tlRows = [];
+  const addRow = (d) => {
+    const row = document.createElement("div");
+    row.className = "template-item tl-row";
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "tl-go";
+    go.title = tr("tlGo");
+    const place = document.createElement("span");
+    place.className = "tl-place";
+    const time = document.createElement("span");
+    time.className = "tl-time d-mono";
+    go.append(place, time);
+    go.addEventListener("click", () => {
+      const st = tempoRowStep(d);
+      closeTempoList();
+      seekTo(st ? st.startTime : 0);
+    });
+    const unit = document.createElement("span");
+    unit.className = "tl-unit";
+    unit.textContent = "♩";
+    const input = document.createElement("input");
+    input.type = "number";
+    input.className = "d-input num-input tl-bpm";
+    input.min = "20";
+    input.max = "400";
+    input.step = "any";
+    input.value = String(d ? d.bpm : bpmInput.value);
+    input.addEventListener("change", () => {
+      const v = Number(input.value);
+      if (!Number.isFinite(v) || v < 20 || v > 400) { input.value = String(d ? d.bpm : bpmInput.value); return; }
+      const val = Math.round(v * 100) / 100;
+      input.value = String(val);
+      if (d) {
+        d.bpm = val;
+        engine.setDiamonds(appState.tempoDiamonds);
+      } else {
+        bpmInput.value = String(val);
+        engine.setBpm(bpmInput.value);
+      }
+      renderAllDiamonds(); // score pins, curve and the times in the list
+    });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+    row.append(go, unit, input);
+    if (d) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "d-btn is-sm is-danger tl-del";
+      del.textContent = "✕";
+      del.title = tr("dmDelete");
+      del.addEventListener("click", () => {
+        appState.tempoDiamonds = appState.tempoDiamonds.filter((x) => x !== d);
+        tlRows = tlRows.filter((x) => x.d !== d);
+        row.remove();
+        engine.setDiamonds(appState.tempoDiamonds);
+        renderAllDiamonds();
+      });
+      row.append(del);
+    } else {
+      const space = document.createElement("span");
+      space.className = "tl-del-space";
+      row.append(space);
+    }
+    tlRows.push({ d, place, time });
+    tlList.appendChild(row);
+  };
+  addRow(null);
+  [...appState.tempoDiamonds].sort((a, b) => a.xPx - b.xPx).forEach(addRow);
+  if (!appState.tempoDiamonds.length) {
+    const p = document.createElement("div");
+    p.className = "template-empty";
+    p.textContent = tr("tlEmpty", { btn: tr("diamond") });
+    tlList.appendChild(p);
+  }
+  refreshTempoListTimes();
+}
+function openTempoList() {
+  if (!appState.isScoreLoaded || tempoListBtn.disabled) return;
+  if (engine.isPlaying) {
+    engine.stop();
+    playBtn.textContent = tr("play");
+  }
+  const info = scoreManager && scoreManager.getScoreTempo();
+  tlRereadBtn.disabled = !(info && info.hasInfo && info.startBpm > 0);
+  tlScaleInput.value = "100";
+  renderTempoList();
+  tempoListModal.style.display = "flex";
+  tlList.scrollTop = 0;
+}
+function closeTempoList() {
+  tempoListModal.style.display = "none";
+  tlRows = [];
+}
+function scaleAllTempos() {
+  const pct = Number(tlScaleInput.value);
+  if (!Number.isFinite(pct) || pct < 25 || pct > 400 || Math.abs(pct - 100) < 1e-9) { tlScaleInput.value = "100"; return; }
+  const f = pct / 100;
+  const scale = (bpm) => clamp(Math.round(bpm * f * 100) / 100, 20, 400);
+  bpmInput.value = String(scale(Number(bpmInput.value) || 120));
+  appState.tempoDiamonds.forEach((d) => { d.bpm = scale(Number(d.bpm) || 0); });
+  engine.setBpm(bpmInput.value);
+  engine.setDiamonds(appState.tempoDiamonds);
+  renderAllDiamonds();
+  renderTempoList();
+  tlScaleInput.value = "100";
+  toast(tr("tlScaled", { f: String(Math.round(f * 1000) / 1000) }));
+}
+tempoListBtn.addEventListener("click", openTempoList);
+$("tl-close").addEventListener("click", closeTempoList);
+tempoListModal.addEventListener("mousedown", (e) => { if (e.target === tempoListModal) closeTempoList(); });
+$("tl-scale-apply").addEventListener("click", scaleAllTempos);
+tlScaleInput.addEventListener("keydown", (e) => { if (e.key === "Enter") scaleAllTempos(); });
+tlRereadBtn.addEventListener("click", () => {
+  if (!scoreManager || !appState.isScoreLoaded) return;
+  applyScoreTempo(); // start tempo and diamonds as written in the score
+  renderTempoList();
+  toast(tr("tlRereadDone"));
+});
+$("tl-clear").addEventListener("click", () => {
+  if (!appState.tempoDiamonds.length) return;
+  appState.tempoDiamonds = [];
+  engine.setDiamonds(appState.tempoDiamonds);
+  renderAllDiamonds();
+  renderTempoList();
+  toast(tr("tlCleared"));
+});
 
 
 // ---- Tap tempo: the median of the last taps; a pause of 2.5 s starts a new count ----
@@ -3033,7 +3307,7 @@ function isTypingTarget(el) {
 document.addEventListener("keydown", (e) => {
   if (isDialogOpen()) return;
   const modalOpen = diamondModal.style.display === "flex" || stripExportModal.style.display === "flex" ||
-    templateModal.style.display === "flex";
+    templateModal.style.display === "flex" || tempoListModal.style.display === "flex";
 
   if ((e.ctrlKey || e.metaKey) && !e.altKey && ["z", "y"].includes(e.key.toLowerCase()) && !modalOpen && !isTypingTarget(e.target)) {
     e.preventDefault();
@@ -3049,6 +3323,7 @@ document.addEventListener("keydown", (e) => {
     closeDiamondModal();
     stripExportModal.style.display = "none";
     templateModal.style.display = "none";
+    closeTempoList();
     return;
   }
   if (modalOpen || isTypingTarget(e.target)) return;

@@ -225,6 +225,22 @@ function createWindow({ withSplash = false } = {}) {
     }
   });
 
+  // Windows taskbar: the portable .exe runs the app from a temporary folder that is deleted when it quits, so a
+  // button pinned to the taskbar pointed there and showed a blank icon. Pin and icon now point at the .exe the
+  // user started (electron-builder portable: PORTABLE_EXECUTABLE_FILE).
+  if (process.platform === "win32" && app.isPackaged) {
+    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    try {
+      mainWindow.setAppDetails({
+        appId: "com.echomasterworks.eqopartitura",
+        appIconPath: exe,
+        appIconIndex: 0,
+        relaunchCommand: `"${exe}"`,
+        relaunchDisplayName: "Eqo Partitura"
+      });
+    } catch (_) { /* older Windows */ }
+  }
+
   // Show the main window when the UI is fully drawn (app:ready) AND the splash has finished, with a short fade-in
   const win = mainWindow;
   let rendered = false;

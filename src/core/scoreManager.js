@@ -1,6 +1,6 @@
 import * as OSMDModule from "opensheetmusicdisplay";
 import { SCORE_FONT, ensureScoreFont } from "./scoreFont.js";
-import { readMusicXmlText, parseTempoWords } from "./tempoWords.js";
+import { readMusicXmlText, parseTempoWords, joinTempoMarks } from "./tempoWords.js";
 
 const OpenSheetMusicDisplay =
   OSMDModule.OpenSheetMusicDisplay ||
@@ -55,11 +55,13 @@ export class ScoreManager {
       drawComposer: false,
       drawLyricist: false,
       drawCredits: false,
-      drawFingerings: false,
-      drawMeasureNumbers: false, // not needed in a scrolling video
+      drawFingerings: true, // as written (MuseScore: above the upper voice, below the lower one)
+      drawMeasureNumbers: true, // every few bars (_applyRules)
       defaultFontFamily: SCORE_FONT // MuseScore's text font, notation only
     });
 
+    this.measureNumberEvery = 5;
+    this.tempoWords = { ramps: [], resets: [], tempos: [], lines: [], marks: [] };
     this._applyRules();
     this.currentZoom = 0.7;
   }
@@ -76,8 +78,14 @@ export class ScoreManager {
     r.RenderComposer = false;
     r.RenderLyricist = false;
     r.RenderPartNames = false;
-    r.RenderMeasureNumbers = false;
+    // Bar numbers: a scrolling strip has no line starts, so they come every few bars (5, one of MuseScore's own
+    // choices), or every bar / never when the score asks for it (<measure-numbering>).
+    r.RenderMeasureNumbers = this.measureNumberEvery > 0;
+    r.RenderMeasureNumbersOnlyAtSystemStart = false;
+    if (this.measureNumberEvery > 0) r.MeasureNumberLabelOffset = this.measureNumberEvery;
+    r.RenderFingerings = true;
     r.DefaultFontFamily = SCORE_FONT;
+    r.VexFlowTextFontFamily = SCORE_FONT; // metronome marks, fingerings left or right of notes …
   }
 
   // 70 or 0.7 → ratio in 0.2…3.0
@@ -117,6 +125,23 @@ export class ScoreManager {
     }
     const isMxl = cleanXml === null;
 
+    // read from the XML itself: rit. / rall. / accel. / a tempo (OSMD does not time them), tempo marks of words and
+    // a metronome mark, how the score numbers its bars
+    let xmlText = null;
+    try {
+      xmlText = isMxl ? await readMusicXmlText(file) : cleanXml;
+    } catch (err) {
+      console.warn("[score xml] not read:", err && err.message);
+    }
+    this.tempoWords = { ramps: [], resets: [], tempos: [], lines: [], marks: [] };
+    try {
+      if (xmlText) this.tempoWords = parseTempoWords(xmlText);
+    } catch (err) {
+      console.warn("[tempo words] not read:", err && err.message);
+    }
+    const numbering = xmlText && /<measure-numbering[^>]*>\s*(none|measure|system)\s*</.exec(xmlText);
+    this.measureNumberEvery = numbering ? { none: 0, measure: 1, system: 5 }[numbering[1]] : 5;
+
     try {
       await ensureScoreFont(); // text widths are measured during layout
       this._applyRules();
@@ -126,13 +151,7 @@ export class ScoreManager {
       this._applyRules();
       await this.osmd.render();
       this._fixSvgSize();
-      // rit. / rall. / accel. / a tempo: read from the XML itself (OSMD does not time them)
-      this.tempoWords = { ramps: [], resets: [] };
-      try {
-        this.tempoWords = parseTempoWords(await readMusicXmlText(file));
-      } catch (err) {
-        console.warn("[tempo words] not read:", err && err.message);
-      }
+      this._joinTempoMarks();
       return this.osmd;
     } catch (error) {
       console.error("OSMD load error:", error);
@@ -179,6 +198,15 @@ export class ScoreManager {
     this._applyRules();
     await this.osmd.render();
     this._fixSvgSize();
+    this._joinTempoMarks();
+  }
+
+  _joinTempoMarks() {
+    try {
+      joinTempoMarks(this.containerEl, this.tempoWords && this.tempoWords.marks);
+    } catch (err) {
+      console.warn("[tempo marks]", err && err.message);
+    }
   }
 
   /**

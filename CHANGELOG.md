@@ -24,7 +24,22 @@ All notable changes to this project are documented here. The format follows
 - **Render progress on the taskbar** (yellow while paused), and a Windows notification when the video is ready
   or the render fails while the window is in the background.
 
+- **Tempo list (page 3 · Tempo map · List):** every diamond with its bar and time: change its tempo, delete it,
+  or jump to it. The start tempo is the first line. "All tempos" changes them all at once by a percentage (a
+  recording 5 % faster than the score: 105); "Read again from the score" brings back the written tempos, and
+  all diamonds can be deleted in one go (Ctrl+Z brings them back).
+
+- **Fingerings and bar numbers in the score:** fingerings are drawn as written (above the upper voice, below the
+  lower one, as MuseScore does), and bar numbers every five bars (every bar, or none, when the score asks for it).
+
 ### Changed
+- **Tempo marks on one line:** a tempo mark of words and a metronome mark ("Più mosso (♩ = 176)") is drawn on one
+  line in the font of its words, as in MuseScore; before, its pieces were stacked ("Più mosso (" under "= 176)").
+- **Live info in MuseScore's text font** (Edwin, the font of the words in the score) instead of Cormorant.
+- **Tempo map strip shows the tempo curve:** the strip next to "◆ Diamond" draws the tempo over the whole piece
+  with a line where the playhead is; click or drag on it to go there. Before, it drew a marker per diamond, so
+  a score with hundreds of tempos (a played-in tempo) turned it into one solid bar. Over the score a diamond's
+  label is shown only where it has room; the others are small diamonds (hover shows the tempo).
 - **New render animation, in three states:** before the render the rings breathe calmly; while rendering they
   are cut into equal arcs that turn in opposite directions ring by ring (symmetric through the centre) and fill
   with the accent from the centre as the video progresses; when it is done they slow down, close into full rings
@@ -42,6 +57,8 @@ All notable changes to this project are documented here. The format follows
   by itself, instead of a dialog.
 
 ### Fixed
+- **Taskbar icon (Windows):** a button pinned to the taskbar pointed at the temporary copy the portable .exe
+  runs from and showed a blank icon; it now points at the .exe itself, with its icon (pin it again once).
 - **A recording drifting away from the notes in scores that spell tempo changes out** with written (often
   hidden) tempos, as MuseScore scores with a played-in tempo do: a word such as "poco rit." or "accel." over
   those tempos slowed the video down or sped it up a second time, so after each one the notes ran ahead of the

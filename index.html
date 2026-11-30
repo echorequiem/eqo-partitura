@@ -397,8 +397,9 @@
                 <div class="row"><span class="d-label sec" data-i18n="diamondTitle"></span><span id="lbl-diamond-count" class="d-chip"></span></div>
                 <div class="diamond-row">
                   <button id="add-diamond-btn" class="d-btn is-sm" data-i18n="diamond"></button>
-                  <div id="diamond-track" class="diamond-track"></div>
+                  <button id="tempo-list-btn" class="d-btn is-sm" data-i18n="tempoListBtn"></button>
                 </div>
+                <div id="diamond-track" class="diamond-track" data-i18n-title="tlTrackHint"><canvas id="tempo-curve" class="tempo-curve"></canvas><i id="tempo-curve-head" class="tempo-curve-head"></i></div>
                 <div class="inline-fields">
                   <label class="num-field"><span data-i18n="baseBpm"></span><input type="number" id="bpm-input" class="d-input num-input" value="120" min="20" max="400" step="any" /></label>
                   <label class="num-field" id="audio-offset-mini" style="display: none;"><span data-i18n="audioOffsetShort"></span><input type="number" id="audio-offset-input-3" class="d-input num-input" value="0" step="0.05" min="-600" max="600" /></label>
@@ -559,6 +560,26 @@
           <button id="modal-delete-btn" class="d-btn is-danger" style="display: none;" data-i18n="dmDelete"></button>
           <button id="modal-cancel-btn" class="d-btn is-ghost" data-i18n="cancel"></button>
           <button id="modal-save-btn" class="d-btn is-positive is-solid" data-i18n="apply"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- tempo list: every diamond with its bar and time (edit, delete, go there); all tempos at once -->
+    <div id="tempo-list-modal" class="modal-overlay" style="display: none;">
+      <div class="modal-card d-glass wide tempo-list-card">
+        <div class="modal-header"><span data-i18n="tlTitle"></span></div>
+        <div class="modal-body">
+          <div class="tl-tools">
+            <label class="num-field"><span data-i18n="tlScale"></span><input type="number" id="tl-scale" class="d-input num-input" value="100" min="25" max="400" step="any" /><span>%</span></label>
+            <button id="tl-scale-apply" class="d-btn is-sm is-positive" data-i18n="apply"></button>
+          </div>
+          <p class="tl-hint" data-i18n="tlScaleHint"></p>
+          <div id="tl-list" class="template-list tl-list"></div>
+        </div>
+        <div class="modal-footer">
+          <button id="tl-reread" class="d-btn is-ghost tl-left" data-i18n="tlReread"></button>
+          <button id="tl-clear" class="d-btn is-danger" data-i18n="tlClear"></button>
+          <button id="tl-close" class="d-btn is-ghost" data-i18n="close"></button>
         </div>
       </div>
     </div>
