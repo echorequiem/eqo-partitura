@@ -17,7 +17,7 @@ import * as projectStore from "./platform/projectStore.js";
 import { openVideoSink, saveImages, showInFolder, appInfo } from "./platform/output.js";
 import { alertDialog, confirmDialog, showDialog, isDialogOpen } from "./ui/dialogs.js";
 import { BG_PRESETS, makePresetFile, drawPresetThumb } from "./core/bgPresets.js";
-import { drawKeyboard, keyboardHeight, keyboardRange, scoreShift } from "./core/keyboardOverlay.js";
+import { drawKeyboard, keyboardHeight, keyboardRange, scoreShift, scorePad } from "./core/keyboardOverlay.js";
 import { DEFAULT_INFO, normalizeInfo, drawInfoOverlay, infoValues, infoActive, infoReserve, ensureInfoFont, meanLuma } from "./core/infoOverlay.js";
 import { Sfx } from "./ui/sound.js";
 import { createLangPicker } from "./ui/langPicker.js";
@@ -1945,15 +1945,17 @@ function syncKeyboardShift() {
   let limit = H > 0 ? Infinity : zoomLimit; // a hidden page measures 0: keep the last value
   const svg = osmdContainer.querySelector("svg");
   const cH = osmdContainer.offsetHeight;
-  if (H > 0 && svg && cH && (kb > 0 || room.top > 0 || room.bottom > 0)) {
+  // always: the score fits between the top and the bottom of the frame too, not only between keyboard and info
+  if (H > 0 && svg && cH) {
     const s = svg.getBoundingClientRect();
     const c = osmdContainer.getBoundingClientRect();
     if (s.height && c.height) {
       const f = cH / c.height; // unscaled px (a zoom drag scales the track)
       const box = scoreContentBox(svg);
       const top = H / 2 - cH / 2 + (s.top - c.top + box.top) * f;
-      shift = scoreShift(H, room.top, kb + room.bottom, top, top + box.height * f);
-      const free = H - room.top - kb - room.bottom;
+      const pad = scorePad(H);
+      shift = scoreShift(H, room.top + pad, kb + room.bottom + pad, top, top + box.height * f);
+      const free = H - room.top - kb - room.bottom - 2 * pad;
       if (scoreManager && box.height > 0 && free > 0) {
         limit = Math.max(MIN_FIT_ZOOM, Math.floor((scoreManager.currentZoom * 100 * free) / (box.height * f)));
       }

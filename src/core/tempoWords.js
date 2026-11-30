@@ -137,18 +137,26 @@ export function parseTempoWords(xmlText) {
           if (lastWords && lastWords.dashes === null) { lastWords.dashes = num; wordLines.push(lastWords); }
         }
         if (dash && dash.getAttribute("type") === "stop") dashStops.push({ beat, number: dash.getAttribute("number") || "1" });
-        // a tempo mark of words and a metronome mark, e.g. "Più mosso (" ♩ = 176 ")" — one line in MuseScore
+        // A tempo mark of words and a metronome mark, written on one line in MuseScore: "Più mosso (" ♩ = 176 ")".
+        // MuseScore 4.7 also writes it as words with the note as a character of its music font (Leland Text,
+        // U+ECA5 …), an empty metronome mark and the rest as words: "Più mosso (" + "" + "= 176)".
+        // OSMD makes one label of the words of each direction-type.
         const parts = [];
         for (const dt of el.querySelectorAll(":scope > direction-type")) {
+          const ws = [...dt.children].filter((c) => c.tagName === "words");
+          if (ws.length) {
+            const text = ws.map((w) => w.textContent).join("");
+            if (stripMusicChars(text).trim()) parts.push({ kind: "words", text });
+            const notes = [...text].map((ch) => SMUFL_NOTES[ch.codePointAt(0)]).filter(Boolean);
+            if (notes.length) parts.push({ kind: "note", note: notes.find((n) => n !== "dot") || "quarter", dot: notes.includes("dot") });
+          }
           for (const c of dt.children) {
-            if (c.tagName === "words" && c.textContent.trim()) parts.push({ kind: "words", text: c.textContent });
-            else if (c.tagName === "metronome" && c.getAttribute("print-object") !== "no") {
-              const pm = c.querySelector("per-minute");
-              if (pm && pm.textContent.trim()) parts.push({ kind: "metronome", perMinute: pm.textContent.trim() });
-            }
+            if (c.tagName !== "metronome" || c.getAttribute("print-object") === "no") continue;
+            const pm = c.querySelector("per-minute");
+            if (pm && pm.textContent.trim()) parts.push({ kind: "metronome", perMinute: pm.textContent.trim() });
           }
         }
-        if (parts.some((p) => p.kind === "words") && parts.some((p) => p.kind === "metronome")) {
+        if (parts.some((p) => p.kind === "words") && parts.some((p) => p.kind === "metronome" || p.kind === "note")) {
           out.marks.push({ beat, parts, below: el.getAttribute("placement") === "below" });
         }
         readSound(el, beat);
@@ -202,15 +210,42 @@ export function parseTempoWords(xmlText) {
 }
 
 // --- tempo marks of words and a metronome mark, on one line ---
+// SMuFL metronome notes (the music font of MuseScore's text: Leland Text): U+ECA2 … U+ECB7
+const SMUFL_NOTES = { 0xeca2: "whole", 0xeca3: "half", 0xeca4: "half", 0xeca5: "quarter", 0xeca6: "quarter", 0xeca7: "eighth", 0xeca8: "eighth", 0xeca9: "sixteenth", 0xecaa: "sixteenth", 0xecb7: "dot" };
+const stripMusicChars = (t) => String(t || "").replace(/[\uE000-\uF8FF]/g, "");
+const normLabel = (t) => norm(stripMusicChars(t));
+
+/** A metronome note drawn like the one in MuseScore's text (head on the baseline, stem up), em = font size. */
+function drawNote(doc, note, dot, em) {
+  const g = doc.createElementNS(SVG_NS, "g");
+  g.setAttribute("class", "echo-tempo-note");
+  const add = (tag, attrs) => { const e = doc.createElementNS(SVG_NS, tag); for (const k in attrs) e.setAttribute(k, String(attrs[k])); g.appendChild(e); return e; };
+  const hx = em * 0.3, hy = -em * 0.16, rx = em * 0.3, ry = em * 0.2;
+  const hollow = note === "half" || note === "whole";
+  add("ellipse", hollow
+    ? { cx: hx, cy: hy, rx: rx * 0.9, ry: ry * 0.85, transform: `rotate(-20 ${hx} ${hy})`, fill: "none", stroke: "#000000", "stroke-width": em * 0.08 }
+    : { cx: hx, cy: hy, rx, ry, transform: `rotate(-20 ${hx} ${hy})`, fill: "#000000" });
+  const sx = hx + rx * 0.88;
+  if (note !== "whole") add("rect", { x: sx - em * 0.07, y: hy - em * 0.85, width: em * 0.07, height: em * 0.85, fill: "#000000" });
+  const flags = note === "eighth" ? 1 : note === "sixteenth" ? 2 : 0;
+  for (let i = 0; i < flags; i++) {
+    const y0 = hy - em * 0.85 + i * em * 0.22;
+    add("path", { d: `M${sx} ${y0} c ${em * 0.05} ${em * 0.25} ${em * 0.38} ${em * 0.3} ${em * 0.3} ${em * 0.62} c ${em * 0.04} ${-em * 0.28} ${-em * 0.2} ${-em * 0.38} ${-em * 0.3} ${-em * 0.42} z`, fill: "#000000" });
+  }
+  if (dot) add("circle", { cx: hx + rx + em * 0.22 + (flags ? em * 0.2 : 0), cy: hy, r: em * 0.065, fill: "#000000" });
+  return g;
+}
+
 /**
- * OSMD draws the words of a tempo mark ("Più mosso (", ")") and its metronome mark (♩ = 176) as separate pieces
- * and stacks them; MuseScore writes them on one line: "Più mosso (♩ = 176)". The pieces are moved onto one line
- * here, at the height of the highest one (the lowest one for a mark below the staff), in the font of the words.
+ * OSMD draws the pieces of such a tempo mark apart and stacks them ("Più mosso (" under "= 176)"), and a note
+ * written as a music-font character stays empty (the score's text font has none). The pieces are put on one line
+ * here, at the height of the highest one (the lowest one for a mark below the staff), with the note drawn in.
  * @param marks parseTempoWords(...).marks
  */
 export function joinTempoMarks(containerEl, marks) {
   const svg = containerEl && containerEl.querySelector("svg");
   if (!svg || !marks || !marks.length) return;
+  const doc = svg.ownerDocument;
   const words = [...svg.querySelectorAll("g.osmd-tempo > text, g.osmd-words > text, g.vf-text > text")];
   const metros = [...svg.querySelectorAll("g.vf-bpm")];
   const used = new Set();
@@ -219,65 +254,75 @@ export function joinTempoMarks(containerEl, marks) {
   const center = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   for (const mark of marks) {
-    // the drawn metronome mark(s) of this value; the words nearest to each
-    const value = mark.parts.find((p) => p.kind === "metronome").perMinute;
+    // anchor: the drawn metronome mark of this value, or else the first words; the other pieces nearest to it
+    const metroPart = mark.parts.find((p) => p.kind === "metronome");
+    const firstWords = mark.parts.find((p) => p.kind === "words");
+    const anchors = metroPart
+      ? metros.filter((m) => !used.has(m) && m.querySelector("text") && m.querySelector("text").textContent.includes(metroPart.perMinute))
+      : words.filter((w) => !used.has(w) && normLabel(w.textContent) === normLabel(firstWords.text));
     let best = null;
-    for (const m of metros) {
-      if (used.has(m)) continue;
-      const t = m.querySelector("text");
-      if (!t || !t.textContent.includes(value)) continue;
-      const c0 = center(m);
+    for (const a of anchors) {
+      const c0 = center(a);
       const pieces = [];
       let cost = 0;
       const taken = new Set();
       for (const p of mark.parts) {
-        if (p.kind === "metronome") { pieces.push({ el: holder(m), text: t, kind: "metronome" }); continue; }
-        const want = norm(p.text);
+        if (p.kind === "metronome") { pieces.push({ el: holder(a), text: a.querySelector("text"), kind: "metronome", key: a }); continue; }
+        if (p.kind === "note") { pieces.push({ kind: "note", note: p.note, dot: p.dot }); continue; }
+        if (!metroPart && p === firstWords) { taken.add(a); pieces.push({ el: a, text: a, kind: "words", key: a }); continue; }
+        const want = normLabel(p.text);
         let w = null;
         let wd = Infinity;
         for (const el of words) {
-          if (used.has(el) || taken.has(el) || norm(el.textContent) !== want) continue;
+          if (used.has(el) || taken.has(el) || normLabel(el.textContent) !== want) continue;
           const d = dist(center(el), c0);
           if (d < wd) { wd = d; w = el; }
         }
         if (!w) { cost = Infinity; break; }
         taken.add(w);
         cost += wd;
-        pieces.push({ el: w, text: w, kind: "words" });
+        pieces.push({ el: w, text: w, kind: "words", key: w });
       }
       if (cost < (best ? best.cost : Infinity) && cost < 400) best = { cost, pieces };
     }
     if (!best) continue;
     const pieces = best.pieces;
-    pieces.forEach((p) => used.add(p.kind === "metronome" ? p.el.querySelector("g.vf-bpm") || p.el : p.el));
+    pieces.forEach((p) => { if (p.key) used.add(p.key); });
     const first = pieces.find((p) => p.kind === "words").text;
     const fontSize = first.getAttribute("font-size") || "20px";
     const em = parseFloat(fontSize) || 20;
-    // the metronome text in the font of the words (the note glyph keeps its size)
     for (const p of pieces) {
-      if (p.kind !== "metronome") continue;
+      // the music-font character is drawn as a note instead (the text font has none)
+      if (p.kind === "words" && stripMusicChars(p.text.textContent) !== p.text.textContent) p.text.textContent = stripMusicChars(p.text.textContent).replace(/\s+$/, "");
+      if (p.kind !== "metronome") continue; // its text in the font of the words (the note keeps its size)
       p.text.setAttribute("font-size", fontSize);
       p.text.setAttribute("font-weight", first.getAttribute("font-weight") || "normal");
       p.text.setAttribute("font-style", first.getAttribute("font-style") || "normal");
     }
     const baselineOf = (p) => Number(p.text.getAttribute("y")) || 0;
-    const ys = pieces.map(baselineOf);
+    const ys = pieces.filter((p) => p.kind !== "note").map(baselineOf);
     const baseline = mark.below ? Math.max(...ys) : Math.min(...ys);
     let cursor = null; // right edge so far (user units)
     let prevText = "";
     for (const p of pieces) {
+      const txt = p.kind === "words" ? p.text.textContent : "";
+      // no space after "(" or before ")" / "," — a word space otherwise
+      const gap = cursor === null ? 0 : /[(\s]$/.test(prevText) || /^[)\],.;:\s]/.test(txt) ? em * 0.08 : em * 0.3;
+      if (p.kind === "note") {
+        if (cursor === null) continue;
+        const g = drawNote(doc, p.note, p.dot, em);
+        g.setAttribute("transform", `translate(${(cursor + gap).toFixed(2)} ${baseline.toFixed(2)})`);
+        first.parentNode.appendChild(g);
+        let bb;
+        try { bb = g.getBBox(); } catch (_) { bb = null; }
+        cursor = cursor + gap + (bb ? bb.x + bb.width : em * 0.7);
+        prevText = "♩";
+        continue;
+      }
       let bb;
       try { bb = p.el.getBBox(); } catch (_) { bb = null; }
       if (!bb) continue;
-      const txt = p.kind === "words" ? p.text.textContent : "";
-      let dx = 0;
-      if (cursor === null) {
-        dx = 0; // the first piece stays where OSMD put it (horizontally)
-      } else {
-        // no space after "(" or before ")" / "," — a word space otherwise
-        const tight = /[(\s]$/.test(prevText) || /^[)\],.;:\s]/.test(txt);
-        dx = cursor + (tight ? em * 0.08 : em * 0.3) - bb.x;
-      }
+      const dx = cursor === null ? 0 : cursor + gap - bb.x; // the first piece stays where OSMD put it (horizontally)
       const dy = baseline - baselineOf(p);
       if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
         const orig = p.el.getAttribute("transform") || "";

@@ -1,7 +1,7 @@
 {
   "name": "eqo-partitura",
   "productName": "Eqo Partitura",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Eqo Partitura · Echo Studio — turn MusicXML scores into scrolling, highlighted sheet-music videos (MP4 / WebM).",
   "author": {
     "name": "Echo Masterworks"
@@ -58,6 +58,7 @@
       "dist/**/*",
       "electron/**/*",
       "build/icon.png",
+      "build/icon.ico",
       "package.json"
     ],
     "asar": true,
@@ -104,7 +105,26 @@
       ]
     },
     "portable": {
-      "artifactName": "Eqo-Partitura.exe"
-    }
+      "artifactName": "Eqo-Partitura.exe",
+      "useZip": true
+    },
+    "asarUnpack": [
+      "build/icon.ico"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "tr",
+      "de",
+      "fr",
+      "es",
+      "es-419",
+      "it",
+      "pt-BR",
+      "pt-PT",
+      "ru",
+      "ja",
+      "zh-CN",
+      "zh-TW"
+    ]
   }
 }

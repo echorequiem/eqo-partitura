@@ -8,7 +8,7 @@ import { pickAudioEncoder, AudioTrackEncoder, audioEndTime, renderAudioTracks, A
 import { PngStreamEncoder } from "./pngEncoder.js";
 import { drawCard, ensureCardFonts, cardPhaseAt, cardVideoOffset } from "./titleCards.js";
 import { drawInfoOverlay, normalizeInfo, infoValues, infoActive, ensureInfoFont, infoCornerBox, infoReserve, meanLuma } from "./infoOverlay.js";
-import { drawKeyboard, keyboardHeight, keyboardRange, scoreShift } from "./keyboardOverlay.js";
+import { drawKeyboard, keyboardHeight, keyboardRange, scoreShift, scorePad } from "./keyboardOverlay.js";
 
 /** The card of a list that covers list-local time t. */
 const partAt = (list, t) => {
@@ -1074,7 +1074,8 @@ export class RenderEngine {
       const scoreTop0 = H / 2 - (layout.containerH * k) / 2 + layout.svgOffsetTop * k;
       const drawnTop = scoreTop0 + (layout.contentH > 0 ? layout.contentTop : 0) * k; // the drawing, not the SVG box
       const drawnH = (layout.contentH > 0 ? layout.contentH : layout.svgH) * k;
-      const shift = scoreShift(H, infoRoom.top, kbOut + infoRoom.bottom, drawnTop, drawnTop + drawnH);
+      const pad = scorePad(H);
+      const shift = scoreShift(H, infoRoom.top + pad, kbOut + infoRoom.bottom + pad, drawnTop, drawnTop + drawnH);
       const f = {
         W, H, k, fps, canvas, ctx, tmp, tmpCtx, raster, bg, activeColor, realtime,
         colors: [activeColor, secondColor], // glow colour per staff slot (0 = first staff, 1 = others)

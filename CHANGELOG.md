@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-11-30
+
+### Fixed
+- **Tempo marks with the note as a music-font character** (MuseScore 4.7: "Coda. A tempo, sempre più forte (♩ = 182)",
+  "Più mosso (♩ = 176)"): the brackets were empty and the pieces stacked; they are now on one line with the note drawn in.
+- **Taskbar icon (Windows):** the packaged window now carries the app icon itself; the taskbar showed a blank icon.
+- **Automatic note size fits exactly:** it also works without the keyboard and the live info (a large note size
+  no longer cuts the score off at the top or bottom), keeps a small margin above and below, and fills the free
+  room to within a few pixels — the same in the preview and the video.
+
+### Changed
+- **Faster start:** the portable .exe unpacks the app on every start; it now uses a ZIP package (unpacks in
+  about 6 s instead of 15 s on a test machine; the .exe is 153 MB instead of 117 MB), and only the 10 interface
+  languages are packed.
+
 ## [1.1.0] - 2026-11-24
 
 ### Added

@@ -110,12 +110,12 @@ function hardenSession() {
   }
 }
 
-// Window icon. Windows: the packaged .exe carries its own icon (only dev runs need one).
-// Linux: always — X11 / Wayland show it in the task bar even when no .desktop file is installed.
+// Window icon, always given: on Windows the taskbar showed a blank icon for the packaged app when the window had
+// none of its own (the .exe icon was not used). The .ico sits beside app.asar (asarUnpack): Windows reads it as a
+// real file. Linux: X11 / Wayland show it in the task bar even when no .desktop file is installed.
 function resolveWindowIcon() {
   if (process.platform === "linux") return path.join(ROOT, "build", "icon.png"); // inside app.asar when packaged
-  if (app.isPackaged) return undefined;
-  const p = path.join(ROOT, "build", "icon.ico");
+  const p = path.join(ROOT, "build", "icon.ico").replace(/app\.asar([\\/])/, "app.asar.unpacked$1");
   return fs.existsSync(p) ? p : undefined;
 }
 
