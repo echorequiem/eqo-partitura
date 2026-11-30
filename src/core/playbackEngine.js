@@ -136,6 +136,7 @@ export class PlaybackEngine {
   /** Gradual tempo changes from the score's words (core/tempoWords.js): { ramps, resets } in beats. */
   setTempoWords(tw) {
     this.tempoWords = tw && (tw.ramps.length || tw.resets.length) ? tw : null;
+    this.fermatas = (tw && tw.fermatas) || []; // { beat, weight }: short / long fermatas hold less / more
     this._recalculateTimings();
   }
 
@@ -173,6 +174,17 @@ export class PlaybackEngine {
     this.measures = (steps && steps.measures) || [];
     this._recalculateTimings();
     this.reset();
+  }
+
+  /** How long the fermata of this step holds relative to a normal one (its shape in the score; 1 if unknown). */
+  _fermataWeight(step, beats) {
+    const list = this.fermatas;
+    if (!list || !list.length || !(step.fermataBeats > 0)) return 1;
+    let w = null;
+    for (const f of list) {
+      if (f.beat >= step.beat - 1e-6 && f.beat < step.beat + beats - 1e-6) w = Math.max(w === null ? 0 : w, f.weight);
+    }
+    return w === null ? 1 : w;
   }
 
   /** Beat position (quarters from the start) → seconds, through the tempo map and fermatas of the steps. */
@@ -248,7 +260,7 @@ export class PlaybackEngine {
       const held = Math.min(beats, step.fermataBeats || 0);
       let dur;
       if (!this.tempoWords) {
-        dur = ((beats + held * (this.fermataStretch - 1)) * 60) / bpm;
+        dur = ((beats + held * (this.fermataStretch - 1) * this._fermataWeight(step, beats)) * 60) / bpm;
       } else {
         // a changing tempo inside the step: add it up in small slices
         const SL = 8;
@@ -257,7 +269,7 @@ export class PlaybackEngine {
           const f = this._factorAt(step.beat + ((k + 0.5) / SL) * beats, resetBeats);
           dur += ((beats / SL) * 60) / (bpm * f);
         }
-        if (held > 0) dur += (held * (this.fermataStretch - 1) * 60) / (bpm * this._factorAt(step.beat + beats, resetBeats));
+        if (held > 0) dur += (held * (this.fermataStretch - 1) * this._fermataWeight(step, beats) * 60) / (bpm * this._factorAt(step.beat + beats, resetBeats));
       }
       this.timedSteps.push({ ...step, startTime: acc, endTime: acc + dur });
       acc += dur;

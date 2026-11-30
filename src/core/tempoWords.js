@@ -8,6 +8,10 @@
 // Like MuseScore 4: the change runs along its dashed line ("rall. - - - -"); without a line, to the end of its
 // measure (at least two beats). After a ramp the new tempo holds until "a tempo" or the next written tempo.
 
+// Fermata shapes (MusicXML) → hold, relative to a normal fermata: MuseScore 4 holds very short ×1.25, short ×1.5,
+// normal ×2, long ×3, very long ×4 — i.e. (stretch − 1) × weight with the normal stretch on page 3.
+const FERMATA_WEIGHT = { normal: 1, angled: 0.5, "double-angled": 0.25, square: 2, "double-square": 3, "double-dot": 1, "half-curve": 1, curlew: 1 };
+
 // MuseScore 4 defaults for gradual tempo changes (end tempo as a factor of the tempo before it)
 const WORDS = [
   [/^(poco\s+)?(rit|ritard|ritardando|ritenuto|riten)\b/, 0.75],
@@ -84,7 +88,7 @@ async function inflate(b, e) {
 // --- the words and their positions ---
 /** Gradual tempo changes of a MusicXML score (see the top of this file). */
 export function parseTempoWords(xmlText) {
-  const out = { ramps: [], resets: [], tempos: [], lines: [], marks: [] };
+  const out = { ramps: [], resets: [], tempos: [], lines: [], marks: [], fermatas: [] };
   if (!xmlText) return out;
   const doc = new DOMParser().parseFromString(xmlText, "application/xml");
   const part = doc.querySelector("part");
@@ -105,6 +109,7 @@ export function parseTempoWords(xmlText) {
   for (const measure of part.children) {
     if (measure.tagName !== "measure") continue;
     let cursor = 0, maxCursor = 0; // in divisions, inside the measure
+    let noteStart = 0; // where the last non-chord note started (a chord note shares it)
     const pending = [];
     for (const el of measure.children) {
       const tag = el.tagName;
@@ -113,7 +118,16 @@ export function parseTempoWords(xmlText) {
         if (d) divisions = Number(d.textContent) || divisions;
       } else if (tag === "note") {
         const dur = Number((el.querySelector(":scope > duration") || {}).textContent) || 0;
-        if (!el.querySelector(":scope > chord") && !el.querySelector(":scope > grace")) cursor += dur;
+        const isChord = !!el.querySelector(":scope > chord");
+        const isGrace = !!el.querySelector(":scope > grace");
+        if (!isChord && !isGrace) noteStart = cursor;
+        // fermata shape → how long it holds, relative to a normal one (MuseScore 4: ×2 normal, ×1.5 short …)
+        const ferm = el.querySelector(":scope > notations > fermata");
+        if (ferm && !isGrace) {
+          const shape = (ferm.textContent || "").trim() || "normal";
+          out.fermatas.push({ beat: measureStart + (isChord ? noteStart : cursor) / divisions, weight: FERMATA_WEIGHT[shape] ?? 1 });
+        }
+        if (!isChord && !isGrace) cursor += dur;
       } else if (tag === "backup") {
         cursor -= Number((el.querySelector("duration") || {}).textContent) || 0;
       } else if (tag === "forward") {
@@ -202,7 +216,13 @@ export function parseTempoWords(xmlText) {
   // beats, often hidden) is played by those tempos alone: the word on top would slow it down a second time,
   // and a recording of the score drifted away from the notes after each such word. A word without a line also
   // gives way to a tempo written at its own spot ("accel." on a hidden ♩=64 that holds until "Tempo I").
+  // MuseScore plays a rit. / accel. only as a gradual tempo change (exported with its dashed line); the same word
+  // written as plain text is not played, so a recording of the score keeps its tempo there (Mariage d'Amour: nine
+  // plain "rit." slowed the video down and the music ran ahead). Other programs' plain words still count.
+  const software = ((doc.querySelector("identification encoding software") || {}).textContent || "").toLowerCase();
+  const fromMuseScore = software.includes("musescore");
   out.ramps = out.ramps.filter((r) => {
+    if (fromMuseScore && !r.line) return false;
     const from = r.line ? r.startBeat + 1e-6 : r.startBeat - 1e-6;
     return !out.tempos.some((t) => t.beat > from && t.beat < r.endBeat - 1e-6);
   });

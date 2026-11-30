@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 ## [1.1.1] - 2026-11-30
 
 ### Fixed
+- **rit. / accel. written as plain text in a MuseScore score** no longer change the tempo: MuseScore plays only
+  its gradual tempo changes (the ones with a dashed line), so a recording of the score ran ahead of the video after
+  each such word (Mariage d'Amour: nine plain "rit."). Words from other programs still count.
+- **Short and long fermatas** hold as in MuseScore 4 (angled ×1.5, normal ×2, square ×3, very short / very long
+  ×1.25 / ×4 — scaled with the fermata setting); before, every fermata held like a normal one. Mariage d'Amour now
+  stays within 5 ms of its recording from the first note to the last.
 - **Tempo marks with the note as a music-font character** (MuseScore 4.7: "Coda. A tempo, sempre più forte (♩ = 182)",
   "Più mosso (♩ = 176)"): the brackets were empty and the pieces stacked; they are now on one line with the note drawn in.
 - **Taskbar icon (Windows):** Windows takes it from the Start-menu shortcut that carries the app's ID; a shortcut
@@ -16,11 +22,16 @@ All notable changes to this project are documented here. The format follows
   room to within a few pixels — the same in the preview and the video.
 
 ### Added
+- **Suggested colour pairs** (page 1 · colour): eleven pairs of matching colours for the two staves, left of the
+  saved colours.
 - **Installer for Windows (Eqo-Partitura-Setup.exe):** installs with one click for the current user (no
   administrator rights), with Start-menu and desktop shortcuts; the installed app starts without unpacking
   itself every time. The portable Eqo-Partitura.exe stays available.
 
 ### Changed
+- **Interface sounds remade:** soft tuned wooden taps (pentatonic, so repeated clicks never clash), a gentle
+  breath between the steps and a two-note bell when a video is ready, with a touch of room — instead of the plain
+  bleeps.
 - **Faster start:** the portable .exe unpacks the app on every start; it now uses a ZIP package (unpacks in
   about 6 s instead of 15 s on a test machine; the .exe is 153 MB instead of 117 MB), and only the 10 interface
   languages are packed.

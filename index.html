@@ -182,8 +182,17 @@
                       <button class="color-btn" data-color="#FF6D00" style="background:#FF6D00;" title="#FF6D00"></button>
                       <button class="color-btn" data-color="#AA00FF" style="background:#AA00FF;" title="#AA00FF"></button>
                     </div>
-                    <span class="sub-label" data-i18n="savedColors"></span>
-                    <div class="color-picker-group saved-colors" id="saved-colors"></div>
+                    <!-- left: two matching colours we suggest (staff 1 / staff 2); right: the user's saved colours -->
+                    <div class="color-split">
+                      <div class="color-col">
+                        <span class="sub-label" data-i18n="colorPairs"></span>
+                        <div class="color-picker-group pair-presets" id="pair-presets"></div>
+                      </div>
+                      <div class="color-col saved-col">
+                        <span class="sub-label" data-i18n="savedColors"></span>
+                        <div class="color-picker-group saved-colors" id="saved-colors"></div>
+                      </div>
+                    </div>
                     <div class="picker-side">
                       <span class="sub-label" data-i18n="freeColor"></span>
                       <div class="hex-row">

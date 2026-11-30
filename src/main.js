@@ -750,6 +750,32 @@ const colorTargetBtns = { a: $("color-target-a"), b: $("color-target-b") };
 const targetSwatches = { a: $("target-swatch-a"), b: $("target-swatch-b") };
 const dualColorToggle = $("dual-color-toggle");
 const colorPreviewEl = $("color-preview");
+const pairPresetsEl = $("pair-presets");
+
+// Two matching colours for two-staff scores (staff 1 / staff 2): rich tones that glow on light and dark themes
+const COLOR_PAIRS = [
+  ["#E53935", "#FFB300"], ["#1E88E5", "#26C6DA"], ["#D81B60", "#FF8A65"], ["#2E7D32", "#9CCC65"],
+  ["#8E24AA", "#EC407A"], ["#1976D2", "#F4511E"], ["#3949AB", "#FFB300"], ["#00897B", "#7B1FA2"],
+  ["#FB8C00", "#E53935"], ["#5E35B1", "#F9A825"], ["#00838F", "#FFA726"]
+];
+function applyColorPair(a, b) {
+  appState.activeColor = a;
+  appState.activeColor2 = b;
+  setDualColor(true);
+  colorPicker.setColor(currentTargetColor(), { silent: true });
+  updateColorVars();
+}
+for (const [a, b] of COLOR_PAIRS) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "color-btn pair-btn";
+  btn.dataset.pair = a + b;
+  btn.style.setProperty("--pa", a);
+  btn.style.setProperty("--pb", b);
+  btn.title = `${a} + ${b}`;
+  btn.addEventListener("click", () => applyColorPair(a, b));
+  pairPresetsEl.appendChild(btn);
+}
 
 const currentTargetColor = () => (appState.colorTarget === "b" ? appState.activeColor2 : appState.activeColor);
 
@@ -766,6 +792,8 @@ function updateColorVars() {
   const same = (el) => (el.dataset.color || "").toUpperCase() === hex;
   colorBtns.forEach((b) => b.classList.toggle("active", same(b)));
   savedColorsEl.querySelectorAll(".color-btn").forEach((b) => b.classList.toggle("active", same(b)));
+  const pair = (appState.activeColor + appState.activeColor2).toUpperCase();
+  pairPresetsEl.querySelectorAll(".pair-btn").forEach((b) => b.classList.toggle("active", appState.dualColor && b.dataset.pair === pair));
   if (appState.keyboard && appState.isScoreLoaded) drawInfoPreview(engine.getTime());
 }
 

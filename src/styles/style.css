@@ -519,6 +519,11 @@ label.row { cursor: pointer; }
 }
 .color-btn:hover { transform: scale(1.08); }
 .color-btn.active { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+.color-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.color-col { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.color-col.saved-col { padding-left: 16px; border-left: 1px solid var(--line); }
+.pair-presets { gap: 7px; }
+.pair-btn { background: linear-gradient(135deg, var(--pa) 0 50%, var(--pb) 50% 100%); }
 .no-saved-text { font-size: var(--fs-xs); font-style: italic; color: var(--soft); }
 
 .picker-side { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
