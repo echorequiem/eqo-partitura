@@ -1,6 +1,6 @@
 import * as OSMDModule from "opensheetmusicdisplay";
 import { SCORE_FONT, ensureScoreFont } from "./scoreFont.js";
-import { readMusicXmlText, parseTempoWords, joinTempoMarks } from "./tempoWords.js";
+import { readMusicXmlText, parseTempoWords, joinTempoMarks, prepareSlurs } from "./tempoWords.js";
 
 const OpenSheetMusicDisplay =
   OSMDModule.OpenSheetMusicDisplay ||
@@ -140,7 +140,12 @@ export class ScoreManager {
     try {
       await ensureScoreFont(); // text widths are measured during layout
       this._applyRules();
-      await this.osmd.load(isMxl ? file : cleanXml, file.name);
+      // slurs between voices / staves are drawn by the timeline, not by OSMD (prepareSlurs)
+      let slurs = { xml: null, crossSlurs: [] };
+      try { if (xmlText) slurs = prepareSlurs(xmlText); } catch (err) { console.warn("[slurs]", err && err.message); }
+      this.crossSlurs = slurs.crossSlurs;
+      const source = slurs.xml && slurs.xml !== xmlText ? slurs.xml : isMxl ? file : cleanXml;
+      await this.osmd.load(source, file.name);
       // CRITICAL: load() resets the zoom — set it again AFTER loading.
       this.osmd.zoom = this.currentZoom;
       this._applyRules();

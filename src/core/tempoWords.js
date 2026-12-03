@@ -229,6 +229,80 @@ export function parseTempoWords(xmlText) {
   return out;
 }
 
+// --- slurs between voices or staves ---
+/**
+ * MusicXML pairs a slur's start and stop by number, but MuseScore reuses number 1 for slurs that are open at the
+ * same time in two voices (a left-hand slur and a right-hand slur), and a slur may run from one hand's voice or
+ * staff to the other. OSMD then pairs the wrong ends and draws such slurs across the whole score. The slurs are
+ * paired here (same number; the same voice first, else the one opened last); those between two voices or staves
+ * — and stops without a start — are taken out of the XML that OSMD lays out, and returned to be drawn by the
+ * timeline (timelineBuilder: crossSlurs). Returns the XML unchanged when there is nothing to take out.
+ * @returns {{ xml: string, crossSlurs: { start: {beat, staff, voice}, stop: {beat, staff, voice}, placement }[] }}
+ */
+export function prepareSlurs(xmlText) {
+  const none = { xml: xmlText, crossSlurs: [] };
+  if (!xmlText || !/<slur\b/.test(xmlText)) return none;
+  const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+  if (doc.querySelector("parsererror")) return none;
+  const crossSlurs = [];
+  let changed = false;
+  for (const part of doc.querySelectorAll("part")) {
+    let divisions = 1;
+    let measureStart = 0;
+    const open = []; // { el, number, voice, staff, beat, measure }
+    let measureIndex = -1;
+    for (const measure of part.children) {
+      if (measure.tagName !== "measure") continue;
+      measureIndex++;
+      let cursor = 0, maxCursor = 0, noteStart = 0;
+      for (const el of measure.children) {
+        const tag = el.tagName;
+        const dur = Number((el.querySelector(":scope > duration") || {}).textContent) || 0;
+        if (tag === "attributes") {
+          const d = el.querySelector("divisions");
+          if (d) divisions = Number(d.textContent) || divisions;
+        } else if (tag === "backup") cursor -= dur;
+        else if (tag === "forward") cursor += dur;
+        else if (tag === "note") {
+          const isChord = !!el.querySelector(":scope > chord");
+          const isGrace = !!el.querySelector(":scope > grace");
+          if (!isChord && !isGrace) noteStart = cursor;
+          const at = {
+            beat: Math.round((measureStart + noteStart / divisions) * 1e4) / 1e4,
+            staff: Math.max(0, (Number((el.querySelector(":scope > staff") || {}).textContent) || 1) - 1),
+            voice: Number((el.querySelector(":scope > voice") || {}).textContent) || 1
+          };
+          for (const sl of el.querySelectorAll(":scope > notations > slur")) {
+            const type = sl.getAttribute("type");
+            const number = sl.getAttribute("number") || "1";
+            if (type === "start") { open.push({ el: sl, number, placement: sl.getAttribute("placement"), grace: isGrace, measure: measureIndex, ...at }); continue; }
+            if (type !== "stop") continue;
+            const same = open.filter((o) => o.number === number);
+            // the same voice first; another voice's start only from close by (MuseScore leaves out an end of some
+            // slurs between the hands, and a start left open would otherwise catch a stop bars later)
+            const start = same.filter((o) => o.voice === at.voice).pop() ||
+              same.filter((o) => measureIndex - o.measure <= 2).pop();
+            if (!start) { sl.remove(); changed = true; continue; } // a stop without a start: OSMD would draw it to the end
+            open.splice(open.indexOf(start), 1);
+            if (start.voice !== at.voice || start.staff !== at.staff) {
+              if (!start.grace && !isGrace) crossSlurs.push({ start: { beat: start.beat, staff: start.staff, voice: start.voice }, stop: at, placement: start.placement });
+              start.el.remove();
+              sl.remove();
+              changed = true;
+            }
+          }
+          if (!isChord && !isGrace) cursor += dur;
+        }
+        if (cursor > maxCursor) maxCursor = cursor;
+      }
+      measureStart += maxCursor / divisions;
+    }
+    for (const o of open) { o.el.remove(); changed = true; } // starts that never stop
+  }
+  if (!changed) return none;
+  return { xml: new XMLSerializer().serializeToString(doc), crossSlurs };
+}
+
 // --- tempo marks of words and a metronome mark, on one line ---
 // SMuFL metronome notes (the music font of MuseScore's text: Leland Text): U+ECA2 … U+ECB7
 const SMUFL_NOTES = { 0xeca2: "whole", 0xeca3: "half", 0xeca4: "half", 0xeca5: "quarter", 0xeca6: "quarter", 0xeca7: "eighth", 0xeca8: "eighth", 0xeca9: "sixteenth", 0xecaa: "sixteenth", 0xecb7: "dot" };

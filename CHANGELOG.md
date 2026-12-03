@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [1.1.1] - 2026-11-30
 
 ### Fixed
+- **Slurs between the hands drawn across the whole score:** MuseScore reuses slur number 1 for slurs open at
+  the same time in both hands and leaves out an end of some slurs that cross from one hand to the other, so OSMD
+  paired the wrong ends and drew slurs thousands of pixels long (Prelude in C minor, BWV 847: up to 1942 px, lit
+  long before their notes). Slurs are now paired from the XML (same voice first; between voices only within two
+  bars), loose ends are dropped, and the slurs between voices or staves are drawn by the app from note to note.
 - **rit. / accel. written as plain text in a MuseScore score** no longer change the tempo: MuseScore plays only
   its gradual tempo changes (the ones with a dashed line), so a recording of the score ran ahead of the video after
   each such word (Mariage d'Amour: nine plain "rit."). Words from other programs still count.

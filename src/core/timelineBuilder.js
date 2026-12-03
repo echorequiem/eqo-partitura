@@ -288,6 +288,7 @@ class ItemCollector {
     this.seenSpanEls = new Set();
     this.staves = (osmd.Sheet && osmd.Sheet.Staves) || [];
     this.keys = []; // { beat, endBeat, midi, slot } — the keyboard view
+    this.byPlace = new Map(); // "beat|staff|voice" → note info (slurs drawn by the timeline)
   }
 
   /** MIDI number of a sounding note (null for rests / unpitched). */
@@ -332,11 +333,26 @@ class ItemCollector {
     const slot = this.slotOf(note);
     const info = { beat, len, slot, x: null };
     this.noteInfo.set(note, info);
+    let voiceId = 0;
+    try { voiceId = note.ParentVoiceEntry.ParentVoice.VoiceId; } catch (_) { /* unknown */ }
+    const place = `${Math.round(beat * 1e4) / 1e4}|${this.staves.indexOf(note.ParentStaff)}|${voiceId}`;
+    if (!this.byPlace.has(place)) this.byPlace.set(place, info);
     this.addKey(note, beat, len, slot);
 
     for (const gNote of findGraphicalNotes(this.osmd, note, this.ctx)) {
       const group = gNote && typeof gNote.getSVGGElement === "function" ? gNote.getSVGGElement() : null;
       if (!group) continue;
+      // the note heads (a slur that OSMD draws wrongly is drawn again between them: fixSlur)
+      if (!info.heads) {
+        const heads = [...group.querySelectorAll(".vf-notehead")].map((h) => rectOf(h, this.svgRect)).filter(Boolean);
+        const all = heads.length ? heads : [rectOf(group, this.svgRect)].filter(Boolean);
+        if (all.length) {
+          info.heads = {
+            x: Math.min(...all.map((r) => r.x)), w: Math.max(...all.map((r) => r.x + r.w)) - Math.min(...all.map((r) => r.x)),
+            top: Math.min(...all.map((r) => r.y)), bottom: Math.max(...all.map((r) => r.y + r.h))
+          };
+        }
+      }
       // x of the note's stem (where it meets its beam); the note head's centre without a stem
       if (info.x === null) {
         let r = null;
@@ -424,6 +440,74 @@ class ItemCollector {
     if (item.elements.length) this.items.push(item);
   }
 
+  /**
+   * A slur between the staves (its notes on different staves, e.g. a run that crosses from one hand's staff to
+   * the other) is drawn by OSMD far past its last note — in a one-line score across the whole piece. Such a slur
+   * is drawn again here as a plain slur from its first note to its last, above or below them as OSMD meant it.
+   */
+  _fixSlur(els, a, b) {
+    if (!a || !b || !a.heads || !b.heads) return;
+    const x0 = a.heads.x + a.heads.w * 0.5;
+    const x1 = b.heads.x + b.heads.w * 0.5;
+    const dx = x1 - x0;
+    if (!(dx > 4)) return;
+    for (const el of els) {
+      const r = rectOf(el, this.svgRect);
+      if (!r || (r.w <= dx * 1.35 + 40 && r.x >= x0 - 40 && r.x + r.w <= x1 + 40)) continue; // drawn right
+      const mid = (Math.min(a.heads.top, b.heads.top) + Math.max(a.heads.bottom, b.heads.bottom)) / 2;
+      const d = this._slurPath(el.ownerSVGElement, a, b, r.y + r.h / 2 < mid);
+      if (d) el.setAttribute("d", d);
+      if (!el.getAttribute("fill") || el.getAttribute("fill") === "none") el.setAttribute("fill", "#000000");
+    }
+  }
+
+  /** The outline of a printed slur from note a to note b (their heads), above or below them, in SVG units. */
+  _slurPath(svg, a, b, above) {
+    const x0 = a.heads.x + a.heads.w * 0.5;
+    const x1 = b.heads.x + b.heads.w * 0.5;
+    const dx = x1 - x0;
+    if (!(dx > 4) || !svg) return null;
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const k = vb && vb.width > 0 && this.svgRect.width > 0 ? vb.width / this.svgRect.width : 1;
+    const ox = vb ? vb.x : 0;
+    const oy = vb ? vb.y : 0;
+    const gap = 5;
+    const y0 = above ? a.heads.top - gap : a.heads.bottom + gap;
+    const y1 = above ? b.heads.top - gap : b.heads.bottom + gap;
+    const sign = above ? -1 : 1;
+    const lift = Math.max(8, Math.min(30, dx * 0.1));
+    const ym = (above ? Math.min(y0, y1) : Math.max(y0, y1)) + sign * lift;
+    const th = 1.8; // thickness in the middle, like a printed slur
+    const P = (x, y) => `${(x * k + ox).toFixed(2)} ${(y * k + oy).toFixed(2)}`;
+    return `M${P(x0, y0)} C${P(x0 + dx * 0.25, ym)} ${P(x1 - dx * 0.25, ym)} ${P(x1, y1)} ` +
+      `C${P(x1 - dx * 0.25, ym - sign * th)} ${P(x0 + dx * 0.25, ym - sign * th)} ${P(x0, y0)} Z`;
+  }
+
+  /** Slurs between two voices or staves (scoreManager / prepareSlurs): drawn here, lit like the others. */
+  drawCrossSlurs(svg, crossSlurs) {
+    if (!svg || !crossSlurs || !crossSlurs.length) return;
+    const find = (at) => {
+      const b = Math.round(at.beat * 1e4) / 1e4;
+      return this.byPlace.get(`${b}|${at.staff}|${at.voice}`) ||
+        [...this.byPlace.entries()].find(([k]) => k.startsWith(`${b}|${at.staff}|`))?.[1] || null;
+    };
+    for (const sl of crossSlurs) {
+      const a = find(sl.start);
+      const b = find(sl.stop);
+      if (!a || !b || !a.heads || !b.heads) continue;
+      const above = sl.placement ? sl.placement === "above" : !(sl.start.staff === 1 && sl.stop.staff === 1);
+      const d = this._slurPath(svg, a, b, above);
+      if (!d) continue;
+      const el = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      el.setAttribute("class", "vf-curve osmd-slur echo-slur");
+      el.setAttribute("d", d);
+      el.setAttribute("fill", "#000000");
+      el.setAttribute("stroke", "none");
+      svg.appendChild(el);
+      this._spanItem([el], a.beat, b.beat + b.len, a.slot, "expr", "flow");
+    }
+  }
+
   /** Beams, slurs and ties: from their first note's start to their last note's end. */
   resolveSpans() {
     const range = (notes) => {
@@ -460,6 +544,7 @@ class ItemCollector {
       }
     }
     for (const { slur, els, slot } of this.pendingSlurs) {
+      this._fixSlur(els, this.noteInfo.get(slur.StartNote), this.noteInfo.get(slur.EndNote));
       const [s, e] = range([slur.StartNote, slur.EndNote].filter(Boolean));
       this._spanItem(els, s, e, slot, "expr", "flow");
     }
@@ -512,7 +597,7 @@ class ItemCollector {
   }
 }
 
-export function buildTimeline(osmd, containerEl) {
+export function buildTimeline(osmd, containerEl, { crossSlurs = null } = {}) {
   const steps = [];
   steps.items = [];
   if (!osmd || !osmd.GraphicSheet || !osmd.cursor) return steps;
@@ -522,6 +607,7 @@ export function buildTimeline(osmd, containerEl) {
   const svgRect = svg.getBoundingClientRect();
   if (!svgRect.width) return steps; // CRITICAL: hidden page = no measurements
   clearBeamCopies(svg);
+  for (const old of svg.querySelectorAll(".echo-slur")) old.remove(); // drawn again below
 
   const cursor = osmd.cursor;
   resetCursor(cursor);
@@ -590,6 +676,7 @@ export function buildTimeline(osmd, containerEl) {
 
   if (hasBeats) {
     collector.resolveSpans();
+    collector.drawCrossSlurs(svg, crossSlurs);
     collector.resolveExpressions(svg, steps);
     steps.items = collector.items.sort((a, b) => a.startBeat - b.startBeat);
     steps.keys = collector.keys.sort((a, b) => a.beat - b.beat);

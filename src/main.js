@@ -1711,7 +1711,7 @@ function syncDiamondPositions() {
 function rebuildTimeline() {
   if (!scoreManager) return; // no score yet
   measureLayout(); // while the page is visible
-  const steps = buildTimeline(scoreManager.osmd, osmdContainer);
+  const steps = buildTimeline(scoreManager.osmd, osmdContainer, { crossSlurs: scoreManager.crossSlurs });
   drawWordLines(osmdContainer, steps, scoreManager.tempoWords); // "rall. - - - -" lines
   syncDiamondPositions();
   engine.setBpm(bpmInput.value);
