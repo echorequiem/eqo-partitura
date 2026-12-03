@@ -10,7 +10,12 @@ All notable changes to this project are documented here. The format follows
   the same time in both hands and leaves out an end of some slurs that cross from one hand to the other, so OSMD
   paired the wrong ends and drew slurs thousands of pixels long (Prelude in C minor, BWV 847: up to 1942 px, lit
   long before their notes). Slurs are now paired from the XML (same voice first; between voices only within two
-  bars), loose ends are dropped, and the slurs between voices or staves are drawn by the app from note to note.
+  bars), loose ends are dropped, and the slurs between voices or staves are drawn by the app from note to note,
+  on the side MuseScore bends them to and over (or under) the notes in between instead of through them.
+- **The end of a rall. / rit. line in a MuseScore score:** MuseScore does not hold a fermata under the dashed
+  line, and the tempo is back where it was once the line ends. The app held the short fermata at the end of
+  the C minor Prelude and kept the slower tempo, so the last chord came 0.35 s late and the piece ran 2.5 s
+  long; the last chord now comes with the recording (C minor and C major Preludes, WTC I).
 - **rit. / accel. written as plain text in a MuseScore score** no longer change the tempo: MuseScore plays only
   its gradual tempo changes (the ones with a dashed line), so a recording of the score ran ahead of the video after
   each such word (Mariage d'Amour: nine plain "rit."). Words from other programs still count.

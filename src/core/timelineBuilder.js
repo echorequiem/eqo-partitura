@@ -360,6 +360,17 @@ class ItemCollector {
         if (!r) r = rectOf(group, this.svgRect);
         if (r) info.x = r.x + r.w / 2;
       }
+      // the whole note with its stem: a slur drawn here keeps clear of it
+      {
+        let st = null;
+        try { const s = gNote.getStemSVG && gNote.getStemSVG(); if (s) st = rectOf(s, this.svgRect); } catch (_) { st = null; }
+        for (const r of [rectOf(group, this.svgRect), st]) {
+          if (!r) continue;
+          info.box = info.box
+            ? { top: Math.min(info.box.top, r.y), bottom: Math.max(info.box.bottom, r.y + r.h) }
+            : { top: r.y, bottom: r.y + r.h };
+        }
+      }
       // chord notes share one group: one item, lasting as long as the longest of them
       const existing = this.groupItem.get(group);
       const heads = isRestNote(note) ? 0 : 1;
@@ -477,10 +488,40 @@ class ItemCollector {
     const sign = above ? -1 : 1;
     const lift = Math.max(8, Math.min(30, dx * 0.1));
     const ym = (above ? Math.min(y0, y1) : Math.max(y0, y1)) + sign * lift;
+    // the notes in between (a run that climbs from one staff to the other): the curve goes over / under them,
+    // as in the printed score, instead of through them. Each end of the curve is lifted only as far as needed.
+    const cx0 = x0 + dx * 0.25, cx1 = x1 - dx * 0.25;
+    const xAt = (t) => (1 - t) ** 3 * x0 + 3 * (1 - t) ** 2 * t * cx0 + 3 * (1 - t) * t * t * cx1 + t ** 3 * x1;
+    const marks = []; // { t, lim }: the curve at t must stay above (below) lim
+    for (const n of this.noteInfo.values()) {
+      if (n === a || n === b || !n.heads || (n.slot !== a.slot && n.slot !== b.slot)) continue;
+      if (n.beat < a.beat - 1e-6 || n.beat > b.beat + 1e-6) continue;
+      const nx = n.heads.x + n.heads.w * 0.5;
+      if (nx <= x0 + 2 || nx >= x1 - 2) continue;
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (xAt(m) < nx) lo = m; else hi = m; }
+      const box = n.box || n.heads;
+      marks.push({ t: (lo + hi) / 2, lim: above ? box.top - gap : box.bottom + gap });
+    }
+    const yAt = (t, c0, c1) => (1 - t) ** 3 * y0 + 3 * (1 - t) ** 2 * t * c0 + 3 * (1 - t) * t * t * c1 + t ** 3 * y1;
+    const clear = (c0, c1) => marks.every((m) => sign * (yAt(m.t, c0, c1) - m.lim) >= 0);
+    let c0 = ym, c1 = ym;
+    if (marks.length && !clear(c0, c1)) {
+      let best = null;
+      for (let p = 0; p <= 600; p += 4) {
+        for (let q = 0; q <= 600; q += 4) {
+          if (best && p + q > best.p + best.q) break;
+          if (!clear(ym + sign * p, ym + sign * q)) continue;
+          if (!best || p + q < best.p + best.q || (p + q === best.p + best.q && Math.abs(p - q) < Math.abs(best.p - best.q))) best = { p, q };
+          break;
+        }
+      }
+      if (best) { c0 = ym + sign * best.p; c1 = ym + sign * best.q; }
+    }
     const th = 1.8; // thickness in the middle, like a printed slur
     const P = (x, y) => `${(x * k + ox).toFixed(2)} ${(y * k + oy).toFixed(2)}`;
-    return `M${P(x0, y0)} C${P(x0 + dx * 0.25, ym)} ${P(x1 - dx * 0.25, ym)} ${P(x1, y1)} ` +
-      `C${P(x1 - dx * 0.25, ym - sign * th)} ${P(x0 + dx * 0.25, ym - sign * th)} ${P(x0, y0)} Z`;
+    return `M${P(x0, y0)} C${P(cx0, c0)} ${P(cx1, c1)} ${P(x1, y1)} ` +
+      `C${P(cx1, c1 - sign * th)} ${P(cx0, c0 - sign * th)} ${P(x0, y0)} Z`;
   }
 
   /** Slurs between two voices or staves (scoreManager / prepareSlurs): drawn here, lit like the others. */

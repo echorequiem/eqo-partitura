@@ -226,10 +226,28 @@ export function parseTempoWords(xmlText) {
     const from = r.line ? r.startBeat + 1e-6 : r.startBeat - 1e-6;
     return !out.tempos.some((t) => t.beat > from && t.beat < r.endBeat - 1e-6);
   });
+  // MuseScore's recordings (measured on the C minor Prelude from WTC I, "rall." over its last two bars): a fermata
+  // under the dashed line is not held at all, and once the line ends the tempo is back where it was (the final
+  // chord's long fermata lasted ×3 at the old tempo). Played the same way here, the last chord comes on time.
+  if (fromMuseScore) {
+    for (const r of out.ramps) r.restore = true;
+    out.fermatas = out.fermatas.map((f) =>
+      out.ramps.some((r) => f.beat >= r.startBeat - 1e-6 && f.beat < r.endBeat - 1e-6) ? { ...f, weight: 0 } : f);
+  }
   return out;
 }
 
 // --- slurs between voices or staves ---
+// Which side of the notes a slur goes: its placement, else the sign of MuseScore's bezier-y at its start
+// (up is positive in MusicXML): a slur from the left hand up into the right hand may still bend below the notes.
+function slurSide(sl) {
+  const p = sl.getAttribute("placement");
+  if (p === "above" || p === "below") return p;
+  const y = parseFloat(sl.getAttribute("bezier-y"));
+  if (Number.isFinite(y) && y !== 0) return y > 0 ? "above" : "below";
+  return null;
+}
+
 /**
  * MusicXML pairs a slur's start and stop by number, but MuseScore reuses number 1 for slurs that are open at the
  * same time in two voices (a left-hand slur and a right-hand slur), and a slur may run from one hand's voice or
@@ -275,7 +293,7 @@ export function prepareSlurs(xmlText) {
           for (const sl of el.querySelectorAll(":scope > notations > slur")) {
             const type = sl.getAttribute("type");
             const number = sl.getAttribute("number") || "1";
-            if (type === "start") { open.push({ el: sl, number, placement: sl.getAttribute("placement"), grace: isGrace, measure: measureIndex, ...at }); continue; }
+            if (type === "start") { open.push({ el: sl, number, placement: slurSide(sl), grace: isGrace, measure: measureIndex, ...at }); continue; }
             if (type !== "stop") continue;
             const same = open.filter((o) => o.number === number);
             // the same voice first; another voice's start only from close by (MuseScore leaves out an end of some

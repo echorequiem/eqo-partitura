@@ -161,7 +161,7 @@ export class PlaybackEngine {
         const p = (beat - r.startBeat) / (r.endBeat - r.startBeat);
         return from + (to - from) * p;
       }
-      f = to;
+      f = r.restore ? from : to; // MuseScore: back to the old tempo where the line ends
     }
     while (ri < resets.length && resets[ri] <= beat) { f = 1; ri++; }
     return f;
