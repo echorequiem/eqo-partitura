@@ -22,6 +22,9 @@ import { DEFAULT_INFO, normalizeInfo, drawInfoOverlay, infoValues, infoActive, i
 import { Sfx } from "./ui/sound.js";
 import { createLangPicker } from "./ui/langPicker.js";
 import { createRenderSpinner } from "./ui/renderSpinner.js";
+import { analyzeRecording } from "./core/recordingSync.js";
+import { openSyncReport, reportHasDrift, formatSeconds as formatSyncSeconds } from "./ui/syncReport.js";
+import { checkForUpdates } from "./ui/updateCheck.js";
 
 // =================================================================================================
 // 1) DOM references (a missing id throws immediately)
@@ -238,7 +241,10 @@ const appState = {
     offset: 0, // sn — audioTime = videoTime - offset
     volume: 100, // %
     extendToAudio: false
-  }
+  },
+  // recording sync: [{ beat, time }] while the notes follow the music track (core/recordingSync.js), else null
+  sync: null,
+  syncPrevOffset: null // the music offset before the sync, for "Undo"
 };
 
 const tr = (key, vars) => translate(appState.lang, key, vars);
@@ -889,6 +895,9 @@ function handleMusicFileSelect(file, { fromProject = false } = {}) {
   appState.musicFile = file;
   appState.musicFileName = file.name;
   appState.isScoreLoaded = false;
+  clearSync();
+  syncCache = null;
+  syncAutoKey = null;
   appState.layout = null;
   appState.applyScoreTempo = !fromProject;
   if (!fromProject) {
@@ -1222,6 +1231,7 @@ async function applyAudioFile(file) {
     const buffer = await decodeAudioFile(file);
     if (token !== audioLoadToken) return; // another file was chosen meanwhile
     a.buffer = buffer;
+    clearSync(); // a sync belongs to the recording it was measured on
   } catch (err) {
     if (token !== audioLoadToken) return;
     console.error("Audio decode failed:", err);
@@ -1233,6 +1243,8 @@ async function applyAudioFile(file) {
       updateMusicEnd();
       refreshAudioState();
       refreshSummary();
+      refreshSyncUi();
+      scheduleSyncCheck();
     }
   }
 }
@@ -1251,6 +1263,7 @@ function clearAudio() {
   a.url = null;
   a.buffer = null;
   a.loading = false;
+  clearSync();
   updateMusicEnd();
   refreshAudioState();
   refreshSummary();
@@ -1271,6 +1284,146 @@ function updateMusicEnd() {
   const a = appState.audio;
   engine.setMinEnd(a.buffer ? Math.max(0, a.offset + a.buffer.duration) : 0);
 }
+
+// =================================================================================================
+// Recording check: are the notes where the music is? (core/recordingSync.js, ui/syncReport.js)
+// After the score and a music track are both in, the check runs once by itself; when they drift apart a notice
+// offers the report (where, how much, why). The user decides whether the notes then follow the recording.
+// =================================================================================================
+const syncRow = $("sync-row");
+const syncCheckBtn = $("sync-check-btn");
+const syncStateEl = $("sync-state");
+const syncUndoBtn = $("sync-undo-btn");
+let syncChecking = false;
+let syncCache = null; // { key, report }
+let syncAutoKey = null; // the pair already checked by itself
+let syncAutoTimer = 0;
+
+function syncKey() {
+  const a = appState.audio;
+  return [appState.musicFileName, a.name, a.buffer ? a.buffer.duration.toFixed(3) : "", a.offset, engine.totalDuration.toFixed(3), appState.sync ? appState.sync.length : 0].join("|");
+}
+
+function refreshSyncUi() {
+  const show = !!(appState.audio.buffer && appState.isScoreLoaded);
+  syncRow.hidden = !show;
+  syncStateEl.hidden = !appState.sync;
+  syncUndoBtn.hidden = !appState.sync;
+  syncCheckBtn.disabled = syncChecking;
+  if (!syncChecking) syncCheckBtn.textContent = tr("syncCheck");
+}
+
+function clearSync() {
+  if (!appState.sync) return;
+  appState.sync = null;
+  appState.syncPrevOffset = null;
+  engine.setSync(null);
+  refreshSyncUi();
+}
+
+async function runSyncCheck({ manual }) {
+  if (syncChecking || !appState.audio.buffer || !appState.isScoreLoaded || !engine.timedSteps.length) return null;
+  const key = syncKey();
+  if (syncCache && syncCache.key === key) return syncCache.report;
+  syncChecking = true;
+  refreshSyncUi();
+  syncCheckBtn.textContent = tr("syncChecking", { p: "0" });
+  let report = null;
+  try {
+    report = await analyzeRecording(appState.audio.buffer, engine, appState.audio.offset, (p) => {
+      syncCheckBtn.textContent = tr("syncChecking", { p: String(Math.round(p * 100)) });
+    });
+    if (key === syncKey()) syncCache = { key, report };
+  } catch (err) {
+    console.error("Recording check failed:", err);
+    report = { ok: false };
+  } finally {
+    syncChecking = false;
+    refreshSyncUi();
+  }
+  if (!manual && key !== syncKey()) return null; // the score / music changed meanwhile
+  return report;
+}
+
+async function showSyncReport(report) {
+  if (engine.isPlaying) { engine.stop(); playBtn.textContent = tr("play"); }
+  const choice = await openSyncReport({
+    report,
+    tr,
+    total: engine.totalDuration,
+    formatClock,
+    fermataStretch: appState.fermataStretch,
+    synced: !!appState.sync,
+    lang: appState.lang,
+    onSeek: (t) => seekTo(t)
+  });
+  if (choice === "fix" && report && report.ok) applySync(report);
+}
+
+function applySync(report) {
+  appState.syncPrevOffset = appState.audio.offset;
+  appState.sync = report.anchors.map((a) => ({ beat: a.beat, time: a.time }));
+  engine.setSync(appState.sync);
+  setAudioOffset(report.suggestedOffset);
+  syncCache = null;
+  refreshSyncUi();
+  drawTempoCurve();
+  toast(tr("syncFixed"));
+}
+
+function undoSync() {
+  if (!appState.sync) return;
+  const prev = appState.syncPrevOffset;
+  clearSync();
+  if (Number.isFinite(prev)) setAudioOffset(prev);
+  syncCache = null;
+  drawTempoCurve();
+  toast(tr("syncUndone"));
+}
+
+// a notice that stays a little longer than a toast and has a button
+let syncNoticeEl = null;
+let syncNoticeTimer = 0;
+function showSyncNotice(report) {
+  if (!syncNoticeEl) {
+    syncNoticeEl = document.createElement("div");
+    syncNoticeEl.className = "app-toast d-glass sync-notice";
+    syncNoticeEl.setAttribute("role", "status");
+    document.body.appendChild(syncNoticeEl);
+  }
+  syncNoticeEl.textContent = "";
+  const msg = document.createElement("span");
+  msg.textContent = tr("syncNotice", { s: formatSyncSeconds(Math.abs(report.worst), appState.lang) });
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "d-btn is-sm is-primary";
+  btn.textContent = tr("syncShow");
+  btn.addEventListener("click", () => { syncNoticeEl.classList.remove("show"); showSyncReport(report); });
+  syncNoticeEl.append(msg, btn);
+  syncNoticeEl.classList.add("show");
+  clearTimeout(syncNoticeTimer);
+  syncNoticeTimer = setTimeout(() => syncNoticeEl.classList.remove("show"), 12000);
+}
+
+/** Runs the check by itself once per score + recording, when both are in and page 3 is open. */
+function scheduleSyncCheck() {
+  clearTimeout(syncAutoTimer);
+  if (currentPage !== 3 || !appState.audio.buffer || !appState.isScoreLoaded || appState.sync) return;
+  const pair = appState.musicFileName + "|" + appState.audio.name;
+  if (syncAutoKey === pair) return;
+  syncAutoTimer = setTimeout(async () => {
+    if (currentPage !== 3 || engine.isPlaying || isDialogOpen()) { scheduleSyncCheck(); return; }
+    syncAutoKey = pair;
+    const report = await runSyncCheck({ manual: false });
+    if (report && reportHasDrift(report) && currentPage === 3 && !appState.sync) showSyncNotice(report);
+  }, 1500);
+}
+
+syncCheckBtn.addEventListener("click", async () => {
+  const report = await runSyncCheck({ manual: true });
+  if (report) showSyncReport(report);
+});
+syncUndoBtn.addEventListener("click", undoSync);
 
 audioInput.addEventListener("change", (e) => {
   const file = e.target.files && e.target.files[0];
@@ -1762,9 +1915,11 @@ async function ensureScoreLoaded() {
       try { applyScoreMeta(sheet && sheet.TitleString, sheet && sheet.ComposerString); } catch (_) { /* optional */ }
     }
     appState.isScoreLoaded = true;
+    if (appState.sync) engine.setSync(appState.sync); // a project saved while following its recording
     syncKeyboardShift();
     drawTempoCurve(); // the diamonds were laid out before the score counted as loaded
     undoReset();
+    refreshSyncUi();
   } finally {
     setScoreLoading(false);
   }
@@ -1780,6 +1935,7 @@ nextToPage3Btn.addEventListener("click", async () => {
     await ensureScoreLoaded();
     refitViewports();
     measureLayout();
+    scheduleSyncCheck();
   } catch (err) {
     console.error("Score load error:", err);
     goToPage(2);
@@ -3004,6 +3160,8 @@ function collectSettings() {
     keyboard: appState.keyboard,
     fingerings: appState.fingerings,
     diamonds: appState.tempoDiamonds.map((d) => ({ id: d.id, ratio: d.ratio, bpm: d.bpm })),
+    sync: appState.sync ? appState.sync.map((a) => ({ beat: a.beat, time: Math.round(a.time * 10000) / 10000 })) : null,
+    syncPrevOffset: appState.sync ? appState.syncPrevOffset : null,
     bg: {
       scale: appState.bgSettings.scale,
       opacity: appState.bgSettings.opacity,
@@ -3253,6 +3411,13 @@ async function loadProjectById(id) {
       clearAudio();
     }
 
+    // a project saved while the notes followed its recording (applied when the score is laid out)
+    if (p.audioFile && Array.isArray(p.settings.sync) && p.settings.sync.length >= 2) {
+      appState.sync = p.settings.sync.filter((a) => a && Number.isFinite(a.beat) && Number.isFinite(a.time));
+      appState.syncPrevOffset = Number.isFinite(p.settings.syncPrevOffset) ? p.settings.syncPrevOffset : null;
+      engine.setSync(appState.sync);
+    }
+
     // diamonds get their x when the score is laid out (syncDiamondPositions)
     appState.tempoDiamonds = (p.settings.diamonds || []).map((d, i) => ({
       id: d.id || Date.now() + i,
@@ -3457,8 +3622,10 @@ function init() {
     const m = /^(\d+\.\d+\.\d+)-beta\.?(\d+)?$/i.exec(info.version);
     appVersionEl.textContent = m ? `v${m[1]} Beta${m[2] ? " " + m[2] : ""}` : `v${info.version}`;
     appVersionEl.classList.toggle("is-beta", !!m);
-    appVersionEl.title = `Eqo Partitura · Echo Studio ${info.version}`;
+    appVersionEl.title = `Eqo Partitura · Echo Studio ${info.version} — ${tr("updCheckTip")}`;
   });
+  appVersionEl.addEventListener("click", () => checkForUpdates(tr, { manual: true }));
+  setTimeout(() => { if (!isDialogOpen()) checkForUpdates(tr).catch(() => {}); }, 6000);
 }
 
 try {

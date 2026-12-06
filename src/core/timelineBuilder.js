@@ -728,12 +728,17 @@ export function buildTimeline(osmd, containerEl, { crossSlurs = null } = {}) {
   steps.hasSecondStaff = steps.items.some((i) => i.slot === 1);
   // where each measure starts (beats), for the per-measure speed of the live info
   const mBeats = [];
+  const mNums = [];
   for (const m of (osmd.Sheet && osmd.Sheet.SourceMeasures) || []) {
     const ts = m && m.AbsoluteTimestamp;
     const b = ts && typeof ts.RealValue === "number" ? ts.RealValue * 4 : NaN;
-    if (Number.isFinite(b) && (!mBeats.length || b > mBeats[mBeats.length - 1] + 1e-6)) mBeats.push(b);
+    if (Number.isFinite(b) && (!mBeats.length || b > mBeats[mBeats.length - 1] + 1e-6)) {
+      mBeats.push(b);
+      mNums.push(Number.isFinite(m.MeasureNumber) ? m.MeasureNumber : mBeats.length);
+    }
   }
   steps.measures = mBeats;
+  steps.measureNumbers = mNums; // the bar numbers as printed (a pickup bar is 0)
   for (const s of steps) { delete s._left; delete s._right; }
   return steps;
 }

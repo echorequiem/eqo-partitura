@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { registerProjectIpc } from "./ipc-projects.js";
 import { registerFileIpc } from "./ipc-files.js";
+import { registerUpdateIpc } from "./ipc-update.js";
 import { handle } from "./ipc-common.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -381,6 +382,7 @@ if (!app.requestSingleInstanceLock()) {
     hardenSession();
     registerProjectIpc({ isAppUrl });
     registerFileIpc({ isAppUrl, getWindow: () => mainWindow });
+    registerUpdateIpc({ isAppUrl });
     handle("app:ready", isAppUrl, (event) => {
       const w = BrowserWindow.fromWebContents(event.sender);
       if (w) w.emit("echo-ready");

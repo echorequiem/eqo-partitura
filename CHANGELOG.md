@@ -32,6 +32,18 @@ All notable changes to this project are documented here. The format follows
   room to within a few pixels — the same in the preview and the video.
 
 ### Added
+- **Recording check** (page 3 · Tempo map, once a music track is in): the app listens to the recording, finds
+  every note of the score in it and shows where the notes and the music drift apart — a chart along the piece
+  and one line per place with the bars, how much, and why (a fermata held longer or shorter, a rit. / accel.
+  played differently, a tempo mark, the tempo of a passage, or the music offset). It runs once by itself when a
+  score and a recording are both loaded and only speaks up when they drift apart. "Follow the recording" then
+  makes the notes take their timing from the recording, note by note (the tempo map stays; "Undo" goes back);
+  saved with the project and used for the video. Tested on the C minor Prelude (WTC I) and Mariage d'Amour: both
+  agree with their recordings, and a wrong fermata or a tempo 5–9 % off is found in the right bars.
+- **Update check:** a few seconds after start (once a day at most) the app asks the project's GitHub Releases
+  for newer versions and, if there are any, lists the versions you don't have yet with a button to the download
+  page ("Later" / "Skip this version"). Only that one anonymous request is made; nothing about you or your files
+  is sent.
 - **Suggested colour pairs** (page 1 · colour): eleven pairs of matching colours for the two staves, left of the
   saved colours.
 - **Installer for Windows (Eqo-Partitura-Setup.exe):** installs with one click for the current user (no

@@ -422,6 +422,12 @@
                   <label class="num-field"><span data-i18n="baseBpm"></span><input type="number" id="bpm-input" class="d-input num-input" value="120" min="20" max="400" step="any" /></label>
                   <label class="num-field" id="audio-offset-mini" style="display: none;"><span data-i18n="audioOffsetShort"></span><input type="number" id="audio-offset-input-3" class="d-input num-input" value="0" step="0.05" min="-600" max="600" /></label>
                 </div>
+                <!-- recording check: where the notes and the music track drift apart (ui/syncReport.js) -->
+                <div class="sync-row" id="sync-row" hidden>
+                  <button id="sync-check-btn" class="d-btn is-sm" data-i18n="syncCheck"></button>
+                  <span id="sync-state" class="d-chip sync-state" data-i18n="syncFollowing" data-i18n-title="syncFollowingTip" hidden></span>
+                  <button id="sync-undo-btn" class="d-btn is-sm is-ghost" data-i18n="syncUndo" hidden></button>
+                </div>
               </div>
 
               <!-- timing: fermatas, tap tempo ("Set" makes it the start tempo or a diamond here) -->

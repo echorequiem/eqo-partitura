@@ -42,6 +42,12 @@ contextBridge.exposeInMainWorld("echo", {
     /** Shows a save dialog for the first file; extra parts go next to it. -> string[] or null */
     save: (opts) => invoke("images:save", opts)
   },
+  update: {
+    /** Newer versions on the project's GitHub Releases -> { current, newer: [{ version, name, url, date }] } | { error } */
+    check: () => invoke("update:check"),
+    /** Opens a release page of this project in the system browser. */
+    open: (url) => invoke("update:open", url)
+  },
   shell: {
     showItem: (filePath) => invoke("shell:showItem", filePath)
   }

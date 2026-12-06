@@ -81,6 +81,7 @@ export class PlaybackEngine {
     this.fermataStretch = DEFAULT_FERMATA_STRETCH;
     this.tempoDiamonds = [];
     this.tempoWords = null; // rit. / rall. / accel. / a tempo from the score (setTempoWords)
+    this.sync = null; // [{ beat, time }]: the notes follow a recording (core/recordingSync.js), see setSync
     this.steps = [];
     this.timedSteps = [];
     this.totalDuration = 0; // end of the notes
@@ -130,6 +131,26 @@ export class PlaybackEngine {
 
   setDiamonds(diamonds) {
     this.tempoDiamonds = [...(diamonds || [])].sort((a, b) => a.xPx - b.xPx);
+    this._recalculateTimings();
+  }
+
+  /**
+   * The notes follow a recording: anchors { beat, time } (time in seconds from the first note, sorted by beat)
+   * measured in the music track. Between two anchors the tempo map keeps its shape (fermatas, rit.) but is
+   * stretched to land on the next anchor; before the first / after the last the map runs on unchanged.
+   * null switches it off.
+   */
+  setSync(anchors) {
+    const list = Array.isArray(anchors)
+      ? anchors.filter((a) => a && Number.isFinite(a.beat) && Number.isFinite(a.time)).sort((a, b) => a.beat - b.beat)
+      : [];
+    const clean = [];
+    for (const a of list) {
+      const last = clean[clean.length - 1];
+      if (last && (a.beat <= last.beat + 1e-6 || a.time <= last.time + 1e-3)) continue;
+      clean.push({ beat: a.beat, time: a.time });
+    }
+    this.sync = clean.length >= 2 ? clean : null;
     this._recalculateTimings();
   }
 
@@ -185,6 +206,27 @@ export class PlaybackEngine {
       if (f.beat >= step.beat - 1e-6 && f.beat < step.beat + beats - 1e-6) w = Math.max(w === null ? 0 : w, f.weight);
     }
     return w === null ? 1 : w;
+  }
+
+  /** Recording sync: maps the tempo map's times through the anchors (piecewise linear between them). */
+  _applySync() {
+    const base = this.sync.map((a) => this.beatToTime(a.beat));
+    const target = this.sync.map((a) => a.time);
+    const n = base.length;
+    const warp = (x) => {
+      if (x <= base[0]) return target[0] + (x - base[0]);
+      if (x >= base[n - 1]) return target[n - 1] + (x - base[n - 1]);
+      let lo = 0, hi = n - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (base[m] <= x) lo = m; else hi = m; }
+      const span = base[hi] - base[lo];
+      return span > 0 ? target[lo] + ((x - base[lo]) / span) * (target[hi] - target[lo]) : target[lo];
+    };
+    const shift = warp(this.timedSteps[0].startTime); // the first note stays at 0
+    for (const st of this.timedSteps) {
+      st.startTime = Math.max(0, warp(st.startTime) - shift);
+      st.endTime = Math.max(st.startTime, warp(st.endTime) - shift);
+    }
+    this.totalDuration = this.timedSteps[this.timedSteps.length - 1].endTime;
   }
 
   /** Beat position (quarters from the start) → seconds, through the tempo map and fermatas of the steps. */
@@ -275,6 +317,7 @@ export class PlaybackEngine {
       acc += dur;
     }
     this.totalDuration = acc;
+    if (this.sync && this.timedSteps.length) { this._applySync(); acc = this.totalDuration; }
 
     // glow items in seconds
     this.timedItems = (this.items || []).map((it) => {
@@ -299,7 +342,7 @@ export class PlaybackEngine {
     this.timedKeys = (this.keys || []).map((k) => {
       const startTime = this.beatToTime(k.beat);
       const end = Math.min(acc, this.beatToTime(k.endBeat));
-      return { midi: k.midi, slot: k.slot, startTime, endTime: Math.max(startTime + 0.04, end - Math.min(0.05, (end - startTime) * 0.15)) };
+      return { midi: k.midi, slot: k.slot, beat: k.beat, startTime, endTime: Math.max(startTime + 0.04, end - Math.min(0.05, (end - startTime) * 0.15)) };
     }).sort((a, b) => a.startTime - b.startTime);
     this.maxKeyDuration = this.timedKeys.reduce((m, k) => Math.max(m, k.endTime - k.startTime), 0);
     let kLo = Infinity;
