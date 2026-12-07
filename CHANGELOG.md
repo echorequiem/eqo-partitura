@@ -32,6 +32,12 @@ All notable changes to this project are documented here. The format follows
   room to within a few pixels — the same in the preview and the video.
 
 ### Added
+- **31 languages** (was 10): Dutch, Polish, Czech, Hungarian, Romanian, Swedish, Norwegian, Danish, Finnish,
+  Greek, Ukrainian, Arabic, Hebrew, Persian, Hindi, Thai, Vietnamese, Indonesian, Malay, Korean and Traditional
+  Chinese join Turkish, English, German, French, Spanish, Italian, Portuguese, Russian, Japanese and Simplified
+  Chinese — every text in the app. Arabic, Hebrew and Persian lay the app out right to left (the score, the seek
+  bar and colour codes still run left to right). On first start the app opens in the system's language when it
+  has it. Each language now lives in its own file (`src/locales/`).
 - **Half-height video sizes** (page 1 · Video format): 32:9, 9:8, 2:1, 8:3 and 8:5 — each is exactly the top or
   bottom half of 16:9, 9:16, 1:1, 4:3 and 4:5 at the chosen resolution, so two of them stacked make one full video
   (2:1 at 1080p is 1080×540; two of them, 1080×1080).

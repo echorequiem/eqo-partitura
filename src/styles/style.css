@@ -974,3 +974,7 @@ label.row { cursor: pointer; }
 .app-toast.sync-notice { display: flex; align-items: center; gap: var(--s-3); padding: 8px 10px 8px 16px; }
 .app-toast.sync-notice.show { pointer-events: auto; }
 .app-version { cursor: pointer; }
+
+/* Right-to-left languages (ar, he, fa): the layout mirrors, but time runs left to right like the score,
+   and colour codes / numbers keep their order */
+[dir="rtl"] input[type="range"], [dir="rtl"] .hex-input, [dir="rtl"] .time-label { direction: ltr; }

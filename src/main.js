@@ -386,14 +386,14 @@ function refreshSummary() {
     const d = listDuration(appState.cards[kind]);
     if (d > 0) parts.push(`${tr(kind === "intro" ? "cardIntro" : "cardOutro")} ${d.toFixed(1)} s`);
   }
-  summaryBgName.textContent = `${bgName} (${width}×${height} • ${appState.fps} FPS)${parts.length ? " • " + parts.join(" • ") : ""}`;
+  summaryBgName.textContent = `${bgName} \u2066(${width}×${height} • ${appState.fps} FPS)\u2069${parts.length ? " • " + parts.join(" • ") : ""}`;
 }
 
 function updateConfigSummary() {
   const resMap = { "720p": "720p", "1080p": "1080p", "2k": "2K", "4k": "4K" };
   configSummaryText.textContent =
-    `${appState.fps} FPS • ${resMap[appState.resolution] || appState.resolution} • ${appState.aspect.replace("-", ":")}` +
-    (appState.bitrate ? ` • ${appState.bitrate} Mbps` : "");
+    "\u2066" + `${appState.fps} FPS • ${resMap[appState.resolution] || appState.resolution} • ${appState.aspect.replace("-", ":")}` +
+    (appState.bitrate ? ` • ${appState.bitrate} Mbps` : "") + "\u2069";
 }
 
 // ---- Look templates (page 3): colours, theme, note size, playhead, effects, background placement, live info ----
@@ -514,6 +514,18 @@ function refreshDynamicTexts() {
 const LANG_KEY = "eqo-partitura-lang";
 function savedLanguage() {
   try { const v = localStorage.getItem(LANG_KEY); return v && [...languageSelect.options].some((o) => o.value === v) ? v : null; } catch (_) { return null; }
+}
+/** First start: the system's language when the app has it (zh-TW / zh-HK → Traditional Chinese, no → Norsk). */
+function systemLanguage() {
+  const has = (v) => [...languageSelect.options].some((o) => o.value === v);
+  for (const raw of navigator.languages || [navigator.language || ""]) {
+    const tag = String(raw).toLowerCase();
+    if (/^zh-(tw|hk|mo|hant)/.test(tag)) return "zh-TW";
+    const base = tag.split("-")[0];
+    const code = base === "no" || base === "nn" ? "nb" : base === "iw" ? "he" : base === "in" ? "id" : base;
+    if (has(code)) return code;
+  }
+  return null;
 }
 
 function changeLanguage(lang) {
@@ -3613,7 +3625,7 @@ function init() {
   setInfo(DEFAULT_INFO);
   updateConfigSummary();
   renderAllDiamonds();
-  changeLanguage(savedLanguage() || "en");
+  changeLanguage(savedLanguage() || systemLanguage() || "en");
   setStatusKey("readyToRender");
   requestAnimationFrame(refitViewports);
   appInfo().then((info) => {
