@@ -5,6 +5,7 @@ name: Release
 #            Eqo-Partitura.exe              (portable, x64 — no install)
 #   Linux:   Eqo-Partitura-x86_64.AppImage  (static AppImage runtime, no libfuse2 needed)
 #
+#  - every release also gets SHA256SUMS.txt (the SHA-256 of each file, to check a download)
 #  - tag like v1.0.0 -> both attached to a new GitHub Release (a "-" in the tag, e.g. v1.1.0-beta.1, = pre-release)
 #  - manual run (Actions tab -> Run workflow) -> build artifacts only, or, with "release_tag", add the chosen
 #    platforms' files to that EXISTING release (its notes and other files stay as they are)
@@ -127,6 +128,7 @@ jobs:
             out/Eqo-Partitura-Setup.exe
             out/Eqo-Partitura.exe
             out/Eqo-Partitura-x86_64.AppImage
+            out/SHA256SUMS.txt
 
       - name: Add files to an existing release (manual run)
         if: inputs.release_tag != ''
@@ -139,3 +141,7 @@ jobs:
           for f in Eqo-Partitura-Setup.exe Eqo-Partitura.exe Eqo-Partitura-x86_64.AppImage; do
             if [ -f "$f" ]; then gh release upload "$TAG" "$f" --clobber --repo "$GITHUB_REPOSITORY"; fi
           done
+          # the checksum list only when all three were built: a one-platform run would replace it with a partial list
+          if [ -f Eqo-Partitura-Setup.exe ] && [ -f Eqo-Partitura.exe ] && [ -f Eqo-Partitura-x86_64.AppImage ]; then
+            gh release upload "$TAG" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          fi
