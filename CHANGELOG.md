@@ -3,6 +3,74 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-07
+
+### Fixed
+- **The app sometimes did not open:** at start the page reached the window late or never (the app read its own
+  files with a network request), so the app stayed hidden and every later click did nothing while that hidden
+  copy lived on. The files are now read straight from the app package.
+- **Slurs between the hands drawn across the whole score:** MuseScore reuses slur number 1 for slurs open at
+  the same time in both hands and leaves out an end of some slurs that cross from one hand to the other, so OSMD
+  paired the wrong ends and drew slurs thousands of pixels long (Prelude in C minor, BWV 847: up to 1942 px, lit
+  long before their notes). Slurs are now paired from the XML (same voice first; between voices only within two
+  bars), loose ends are dropped, and the slurs between voices or staves are drawn by the app from note to note,
+  on the side MuseScore bends them to and over (or under) the notes in between instead of through them.
+- **The end of a rall. / rit. line in a MuseScore score:** MuseScore does not hold a fermata under the dashed
+  line, and the tempo is back where it was once the line ends. The app held the short fermata at the end of
+  the C minor Prelude and kept the slower tempo, so the last chord came 0.35 s late and the piece ran 2.5 s
+  long; the last chord now comes with the recording (C minor and C major Preludes, WTC I).
+- **rit. / accel. written as plain text in a MuseScore score** no longer change the tempo: MuseScore plays only
+  its gradual tempo changes (the ones with a dashed line), so a recording of the score ran ahead of the video after
+  each such word (Mariage d'Amour: nine plain "rit."). Words from other programs still count.
+- **Short and long fermatas** hold as in MuseScore 4 (angled ×1.5, normal ×2, square ×3, very short / very long
+  ×1.25 / ×4 — scaled with the fermata setting); before, every fermata held like a normal one. Mariage d'Amour now
+  stays within 5 ms of its recording from the first note to the last.
+- **Tempo marks with the note as a music-font character** (MuseScore 4.7: "Coda. A tempo, sempre più forte (♩ = 182)",
+  "Più mosso (♩ = 176)"): the brackets were empty and the pieces stacked; they are now on one line with the note drawn in.
+- **Taskbar icon (Windows):** Windows takes it from the Start-menu shortcut that carries the app's ID; a shortcut
+  made while the portable .exe ran pointed at its temporary copy (deleted on quit), so the icon was blank. The app
+  now makes or repairs that shortcut at start, pointing at the .exe the user started, with its icon.
+- **Automatic note size fits exactly:** it also works without the keyboard and the live info (a large note size
+  no longer cuts the score off at the top or bottom), keeps a small margin above and below, and fills the free
+  room to within a few pixels — the same in the preview and the video.
+
+### Added
+- **31 languages** (was 10): Dutch, Polish, Czech, Hungarian, Romanian, Swedish, Norwegian, Danish, Finnish,
+  Greek, Ukrainian, Arabic, Hebrew, Persian, Hindi, Thai, Vietnamese, Indonesian, Malay, Korean and Traditional
+  Chinese join Turkish, English, German, French, Spanish, Italian, Portuguese, Russian, Japanese and Simplified
+  Chinese — every text in the app. Arabic, Hebrew and Persian lay the app out right to left (the score, the seek
+  bar and colour codes still run left to right). On first start the app opens in the system's language when it
+  has it. Each language now lives in its own file (`src/locales/`).
+- **Half-height video sizes** (page 1 · Video format): 32:9, 9:8, 2:1, 8:3 and 8:5 — each is exactly the top or
+  bottom half of 16:9, 9:16, 1:1, 4:3 and 4:5 at the chosen resolution, so two of them stacked make one full video
+  (2:1 at 1080p is 1080×540; two of them, 1080×1080).
+- **50 FPS** among the frame rates.
+- **Recording check** (page 3 · Tempo map, once a music track is in): the app listens to the recording, finds
+  every note of the score in it and shows where the notes and the music drift apart — a chart along the piece
+  and one line per place with the bars, how much, and why (a fermata held longer or shorter, a rit. / accel.
+  played differently, a tempo mark, the tempo of a passage, or the music offset). It runs once by itself when a
+  score and a recording are both loaded and only speaks up when they drift apart. "Follow the recording" then
+  makes the notes take their timing from the recording, note by note (the tempo map stays; "Undo" goes back);
+  saved with the project and used for the video. Tested on the C minor Prelude (WTC I) and Mariage d'Amour: both
+  agree with their recordings, and a wrong fermata or a tempo 5–9 % off is found in the right bars.
+- **Update check:** a few seconds after start (once a day at most) the app asks the project's GitHub Releases
+  for newer versions and, if there are any, lists the versions you don't have yet with a button to the download
+  page ("Later" / "Skip this version"). Only that one anonymous request is made; nothing about you or your files
+  is sent.
+- **Suggested colour pairs** (page 1 · colour): eleven pairs of matching colours for the two staves, left of the
+  saved colours.
+- **Installer for Windows (Eqo-Partitura-Setup.exe):** installs with one click for the current user (no
+  administrator rights), with Start-menu and desktop shortcuts; the installed app starts without unpacking
+  itself every time. The portable Eqo-Partitura.exe stays available.
+
+### Changed
+- **Interface sounds remade:** soft tuned wooden taps (pentatonic, so repeated clicks never clash), a gentle
+  breath between the steps and a two-note bell when a video is ready, with a touch of room — instead of the plain
+  bleeps.
+- **Faster start:** the portable .exe unpacks the app on every start; it now uses a ZIP package (unpacks in
+  about 6 s instead of 15 s on a test machine; the .exe is 153 MB instead of 117 MB), and only 13 of Chromium's
+  own language packs are packed (they cover system menus only; every text of the app is in all 31 languages).
+
 ## [1.1.0] - 2026-11-24
 
 ### Added
@@ -24,13 +92,31 @@ All notable changes to this project are documented here. The format follows
 - **Render progress on the taskbar** (yellow while paused), and a Windows notification when the video is ready
   or the render fails while the window is in the background.
 
+- **Tempo list (page 3 · Tempo map · List):** every diamond with its bar and time: change its tempo, delete it,
+  or jump to it. The start tempo is the first line. "All tempos" changes them all at once by a percentage (a
+  recording 5 % faster than the score: 105); "Read again from the score" brings back the written tempos, and
+  all diamonds can be deleted in one go (Ctrl+Z brings them back).
+
+- **Fingerings (page 3 · View, on by default):** the fingerings of the score are drawn as written (above the
+  upper voice, below the lower one, as MuseScore does); the switch turns them off. Bar numbers are never drawn.
+
 ### Changed
+- **Page 3 settings in one compact card with tabs** (Tempo map · Timing · View · Video info): one category at a
+  time, laid out across the width, so the preview gets more room. The last tab used is remembered.
+- **Tempo marks on one line:** a tempo mark of words and a metronome mark ("Più mosso (♩ = 176)") is drawn on one
+  line in the font of its words, as in MuseScore; before, its pieces were stacked ("Più mosso (" under "= 176)").
+- **Live info in MuseScore's text font** (Edwin, the font of the words in the score) instead of Cormorant.
+- **Tempo map strip shows the tempo curve:** the strip next to "◆ Diamond" draws the tempo over the whole piece
+  with a line where the playhead is; click or drag on it to go there. Before, it drew a marker per diamond, so
+  a score with hundreds of tempos (a played-in tempo) turned it into one solid bar. Over the score a diamond's
+  label is shown only where it has room; the others are small diamonds (hover shows the tempo).
 - **New render animation, in three states:** before the render the rings breathe calmly; while rendering they
   are cut into equal arcs that turn in opposite directions ring by ring (symmetric through the centre) and fill
   with the accent from the centre as the video progresses; when it is done they slow down, close into full rings
   and draw together into a small emblem of five rings while one pulse of the accent runs outwards (about 1 s).
-- **Speed changes once a measure:** the live speed is the average of the measure playing (note heads / the
-  measure's length), so it can be read; before, it was measured over the last two seconds and kept changing.
+- **Speed is a count, once a second:** the live speed is the number of note heads struck in the last whole
+  second of the music (each note of a chord and both hands count, a tied note only where it is struck). It
+  changes once a second, so it can be read; before, it was measured over the last two seconds and kept changing.
 - **Live info reads on light pictures:** on a light background (the light score theme, a beige or white picture)
   the type turns dark with a light shadow. The video measures the corner twice a second.
 - **Keyboard drawn in depth:** front faces, bevelled black keys and their shadows; every edge on a whole pixel,
@@ -39,6 +125,16 @@ All notable changes to this project are documented here. The format follows
   (720p24 test: 143 s → 99 s; 93 s without the keyboard).
 - Short confirmations (undo, autosave, templates, tap tempo) appear as a small message at the bottom that goes
   by itself, instead of a dialog.
+
+### Fixed
+- **Taskbar icon (Windows):** a button pinned to the taskbar pointed at the temporary copy the portable .exe
+  runs from and showed a blank icon; it now points at the .exe itself, with its icon (pin it again once).
+- **A recording drifting away from the notes in scores that spell tempo changes out** with written (often
+  hidden) tempos, as MuseScore scores with a played-in tempo do: a word such as "poco rit." or "accel." over
+  those tempos slowed the video down or sped it up a second time, so after each one the notes ran ahead of the
+  music (Chopin's Ballade No. 1: 0.5 s by the middle). Such words now give way to the written tempos, as
+  MuseScore plays them; a word with its own dashed line and no tempos under it still changes the tempo.
+  Checked against MuseScore's own tempo map and two recordings: every note within a few milliseconds.
 
 ## [1.0.1] - 2026-11-22
 

@@ -1,15 +1,15 @@
 // infoOverlay.js — optional live values in a corner of the video, set in type rather than in boxes:
 //   Notes: 524          (note heads sounded so far — the large line)
-//   Speed: 5 n/s        (note heads per second: the average of the measure playing, so it changes once a measure)
+//   Speed: 5 n/s        (note heads struck in the last whole second, so it changes once a second)
 //   Tempo: ♩ 82         (the tempo heard right now, rit. / accel. included)
-// Italic Cormorant (the title-card serif, bundled), soft white with a dark shadow so it reads on any
-// background — no box, no glow. Drawn by the same function in the page-3 preview (a canvas over the stage)
-// and in the render, so both look alike.
+// Italic Edwin — MuseScore's text font, the one of the words in the score (bundled; ♩ comes from Cormorant) —
+// soft white with a dark shadow so it reads on any background — no box, no glow. Drawn by the same function in
+// the page-3 preview (a canvas over the stage) and in the render, so both look alike.
+import { SCORE_FONT, ensureScoreFont } from "./scoreFont.js";
 
 export const INFO_CORNERS = ["tl", "tr", "bl", "br"];
 export const DEFAULT_INFO = { notes: false, speed: false, bpm: false, corner: "tl" };
-export const INFO_FONT = `"Cormorant Garamond Variable", "Cormorant Garamond", Georgia, serif`;
-const SPEED_WINDOW = 2; // s
+export const INFO_FONT = `"${SCORE_FONT}", "Cormorant Garamond Variable", Georgia, serif`;
 
 /** Normalised overlay settings (older projects have none). */
 export function normalizeInfo(s) {
@@ -49,20 +49,19 @@ export const infoActive = (info) => !!info && (info.notes || info.speed || info.
 export function ensureInfoFont() {
   if (typeof document === "undefined" || !document.fonts) return Promise.resolve();
   return Promise.all([
-    document.fonts.load(`italic 500 40px ${INFO_FONT}`),
-    document.fonts.load(`italic 600 40px ${INFO_FONT}`)
-  ]).catch(() => {});
+    ensureScoreFont(),
+    document.fonts.load(`italic 400 40px "Cormorant Garamond Variable"`, "♩")
+  ]).then(() => Promise.all([
+    document.fonts.load(`italic 400 40px ${INFO_FONT}`),
+    document.fonts.load(`italic 700 40px ${INFO_FONT}`)
+  ])).catch(() => {});
 }
 
 /** Live values from the playback engine at time t. */
 export function infoValues(pb, t) {
   const time = Math.max(0, Math.min(t, pb.totalDuration || 0));
   const played = pb.notesPlayedAt(time);
-  let speed = pb.measureSpeedAt ? pb.measureSpeedAt(time) : null;
-  if (speed === null) { // no measures known: the last two seconds
-    const w = Math.max(0.5, Math.min(SPEED_WINDOW, time));
-    speed = (played - pb.notesPlayedAt(time - w)) / w;
-  }
+  const speed = pb.speedAt(time); // notes struck in the last whole second
   return { played, total: pb.totalNotes || 0, speed, bpm: pb.tempoAt(time) };
 }
 
@@ -75,8 +74,8 @@ export function infoValues(pb, t) {
 /** Size and place of the text block for n lines on a W × H frame (shared by drawing and infoReserve). */
 function blockMetrics(W, H, n) {
   const u = Math.min(W, H) / 1080; // 1 at 1080p
-  const big = 64 * u; // the first line
-  const small = 42 * u; // the others
+  const big = 56 * u; // the first line (Edwin runs larger than Cormorant at the same size)
+  const small = 36 * u; // the others
   const lead = 1.08;
   const sizes = Array.from({ length: n }, (_, i) => (i === 0 ? big : small));
   return { u, lead, sizes, marginX: 56 * u, marginY: 44 * u, blockH: sizes.reduce((a, s) => a + s * lead, 0) };
@@ -123,7 +122,7 @@ export function drawInfoOverlay(ctx, W, H, info, vals, labels = {}, tone = "ligh
   lines.forEach((text, i) => {
     const size = sizes[i];
     y += size * lead;
-    ctx.font = `italic ${i === 0 ? 600 : 500} ${size}px ${INFO_FONT}`;
+    ctx.font = `italic ${i === 0 ? 700 : 400} ${size}px ${INFO_FONT}`;
     ctx.fillStyle = dark
       ? (i === 0 ? "rgba(30, 26, 40, 0.9)" : "rgba(40, 36, 52, 0.78)")
       : (i === 0 ? "rgba(240, 236, 246, 0.86)" : "rgba(232, 228, 240, 0.72)");

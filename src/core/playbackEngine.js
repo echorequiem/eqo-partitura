@@ -81,6 +81,7 @@ export class PlaybackEngine {
     this.fermataStretch = DEFAULT_FERMATA_STRETCH;
     this.tempoDiamonds = [];
     this.tempoWords = null; // rit. / rall. / accel. / a tempo from the score (setTempoWords)
+    this.sync = null; // [{ beat, time }]: the notes follow a recording (core/recordingSync.js), see setSync
     this.steps = [];
     this.timedSteps = [];
     this.totalDuration = 0; // end of the notes
@@ -133,9 +134,30 @@ export class PlaybackEngine {
     this._recalculateTimings();
   }
 
+  /**
+   * The notes follow a recording: anchors { beat, time } (time in seconds from the first note, sorted by beat)
+   * measured in the music track. Between two anchors the tempo map keeps its shape (fermatas, rit.) but is
+   * stretched to land on the next anchor; before the first / after the last the map runs on unchanged.
+   * null switches it off.
+   */
+  setSync(anchors) {
+    const list = Array.isArray(anchors)
+      ? anchors.filter((a) => a && Number.isFinite(a.beat) && Number.isFinite(a.time)).sort((a, b) => a.beat - b.beat)
+      : [];
+    const clean = [];
+    for (const a of list) {
+      const last = clean[clean.length - 1];
+      if (last && (a.beat <= last.beat + 1e-6 || a.time <= last.time + 1e-3)) continue;
+      clean.push({ beat: a.beat, time: a.time });
+    }
+    this.sync = clean.length >= 2 ? clean : null;
+    this._recalculateTimings();
+  }
+
   /** Gradual tempo changes from the score's words (core/tempoWords.js): { ramps, resets } in beats. */
   setTempoWords(tw) {
     this.tempoWords = tw && (tw.ramps.length || tw.resets.length) ? tw : null;
+    this.fermatas = (tw && tw.fermatas) || []; // { beat, weight }: short / long fermatas hold less / more
     this._recalculateTimings();
   }
 
@@ -160,7 +182,7 @@ export class PlaybackEngine {
         const p = (beat - r.startBeat) / (r.endBeat - r.startBeat);
         return from + (to - from) * p;
       }
-      f = to;
+      f = r.restore ? from : to; // MuseScore: back to the old tempo where the line ends
     }
     while (ri < resets.length && resets[ri] <= beat) { f = 1; ri++; }
     return f;
@@ -173,6 +195,38 @@ export class PlaybackEngine {
     this.measures = (steps && steps.measures) || [];
     this._recalculateTimings();
     this.reset();
+  }
+
+  /** How long the fermata of this step holds relative to a normal one (its shape in the score; 1 if unknown). */
+  _fermataWeight(step, beats) {
+    const list = this.fermatas;
+    if (!list || !list.length || !(step.fermataBeats > 0)) return 1;
+    let w = null;
+    for (const f of list) {
+      if (f.beat >= step.beat - 1e-6 && f.beat < step.beat + beats - 1e-6) w = Math.max(w === null ? 0 : w, f.weight);
+    }
+    return w === null ? 1 : w;
+  }
+
+  /** Recording sync: maps the tempo map's times through the anchors (piecewise linear between them). */
+  _applySync() {
+    const base = this.sync.map((a) => this.beatToTime(a.beat));
+    const target = this.sync.map((a) => a.time);
+    const n = base.length;
+    const warp = (x) => {
+      if (x <= base[0]) return target[0] + (x - base[0]);
+      if (x >= base[n - 1]) return target[n - 1] + (x - base[n - 1]);
+      let lo = 0, hi = n - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (base[m] <= x) lo = m; else hi = m; }
+      const span = base[hi] - base[lo];
+      return span > 0 ? target[lo] + ((x - base[lo]) / span) * (target[hi] - target[lo]) : target[lo];
+    };
+    const shift = warp(this.timedSteps[0].startTime); // the first note stays at 0
+    for (const st of this.timedSteps) {
+      st.startTime = Math.max(0, warp(st.startTime) - shift);
+      st.endTime = Math.max(st.startTime, warp(st.endTime) - shift);
+    }
+    this.totalDuration = this.timedSteps[this.timedSteps.length - 1].endTime;
   }
 
   /** Beat position (quarters from the start) → seconds, through the tempo map and fermatas of the steps. */
@@ -248,7 +302,7 @@ export class PlaybackEngine {
       const held = Math.min(beats, step.fermataBeats || 0);
       let dur;
       if (!this.tempoWords) {
-        dur = ((beats + held * (this.fermataStretch - 1)) * 60) / bpm;
+        dur = ((beats + held * (this.fermataStretch - 1) * this._fermataWeight(step, beats)) * 60) / bpm;
       } else {
         // a changing tempo inside the step: add it up in small slices
         const SL = 8;
@@ -257,12 +311,13 @@ export class PlaybackEngine {
           const f = this._factorAt(step.beat + ((k + 0.5) / SL) * beats, resetBeats);
           dur += ((beats / SL) * 60) / (bpm * f);
         }
-        if (held > 0) dur += (held * (this.fermataStretch - 1) * 60) / (bpm * this._factorAt(step.beat + beats, resetBeats));
+        if (held > 0) dur += (held * (this.fermataStretch - 1) * this._fermataWeight(step, beats) * 60) / (bpm * this._factorAt(step.beat + beats, resetBeats));
       }
       this.timedSteps.push({ ...step, startTime: acc, endTime: acc + dur });
       acc += dur;
     }
     this.totalDuration = acc;
+    if (this.sync && this.timedSteps.length) { this._applySync(); acc = this.totalDuration; }
 
     // glow items in seconds
     this.timedItems = (this.items || []).map((it) => {
@@ -283,18 +338,11 @@ export class PlaybackEngine {
     let sum = 0;
     for (const it of onsets) { sum += it.noteCount; this._noteCum.push(sum); }
     this.totalNotes = sum;
-    // per-measure speed: note heads that start in a measure / the measure's length in seconds
-    const mStarts = (this.measures || []).map((b) => this.beatToTime(b));
-    this._measureSpeed = mStarts.map((s, i) => {
-      const e = i + 1 < mStarts.length ? mStarts[i + 1] : acc;
-      if (!(e > s)) return { start: s, end: e, speed: 0 };
-      return { start: s, end: e, speed: (this.notesPlayedAt(e - 1e-6) - this.notesPlayedAt(s - 1e-6)) / (e - s) };
-    });
     // keyboard view: each key held for its note, let go a moment early so a repeated note is seen again
     this.timedKeys = (this.keys || []).map((k) => {
       const startTime = this.beatToTime(k.beat);
       const end = Math.min(acc, this.beatToTime(k.endBeat));
-      return { midi: k.midi, slot: k.slot, startTime, endTime: Math.max(startTime + 0.04, end - Math.min(0.05, (end - startTime) * 0.15)) };
+      return { midi: k.midi, slot: k.slot, beat: k.beat, startTime, endTime: Math.max(startTime + 0.04, end - Math.min(0.05, (end - startTime) * 0.15)) };
     }).sort((a, b) => a.startTime - b.startTime);
     this.maxKeyDuration = this.timedKeys.reduce((m, k) => Math.max(m, k.endTime - k.startTime), 0);
     let kLo = Infinity;
@@ -307,18 +355,17 @@ export class PlaybackEngine {
     if (this.onTick) this.onTick(this.getTime());
   }
 
-  /** Average speed (note heads per second) of the measure playing at time t; null without measure data. */
-  measureSpeedAt(t) {
-    const ms = this._measureSpeed;
-    if (!ms || !ms.length) return null;
-    let lo = 0;
-    let hi = ms.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (ms[mid].start <= t + 1e-6) lo = mid;
-      else hi = mid - 1;
-    }
-    return ms[lo].speed;
+  /**
+   * Speed (note heads per second) at time t: the notes struck in the last whole second of the music —
+   * from second k−1 to k, where k is the whole seconds played so far (0 in the first second). It changes once a
+   * second and is a plain count: every note head struck counts once (each note of a chord, both hands; a tied
+   * note only where it is struck, rests not at all).
+   */
+  speedAt(t) {
+    const k = Math.floor(t + 1e-6);
+    if (k < 1) return 0;
+    const before = (x) => this.notesPlayedAt(x - 2e-6); // struck before x
+    return before(k) - before(k - 1);
   }
 
   /** Keys down at time t: Map midi → staff slot (keyboard view). */

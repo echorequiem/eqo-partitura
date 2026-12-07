@@ -1,6 +1,6 @@
 import * as OSMDModule from "opensheetmusicdisplay";
 import { SCORE_FONT, ensureScoreFont } from "./scoreFont.js";
-import { readMusicXmlText, parseTempoWords } from "./tempoWords.js";
+import { readMusicXmlText, parseTempoWords, joinTempoMarks, prepareSlurs } from "./tempoWords.js";
 
 const OpenSheetMusicDisplay =
   OSMDModule.OpenSheetMusicDisplay ||
@@ -55,11 +55,13 @@ export class ScoreManager {
       drawComposer: false,
       drawLyricist: false,
       drawCredits: false,
-      drawFingerings: false,
-      drawMeasureNumbers: false, // not needed in a scrolling video
+      drawFingerings: true, // as written (MuseScore: above the upper voice, below the lower one)
+      drawMeasureNumbers: false, // never in the video
       defaultFontFamily: SCORE_FONT // MuseScore's text font, notation only
     });
 
+    this.fingerings = true;
+    this.tempoWords = { ramps: [], resets: [], tempos: [], lines: [], marks: [] };
     this._applyRules();
     this.currentZoom = 0.7;
   }
@@ -76,8 +78,10 @@ export class ScoreManager {
     r.RenderComposer = false;
     r.RenderLyricist = false;
     r.RenderPartNames = false;
-    r.RenderMeasureNumbers = false;
+    r.RenderMeasureNumbers = false; // never in the video
+    r.RenderFingerings = this.fingerings;
     r.DefaultFontFamily = SCORE_FONT;
+    r.VexFlowTextFontFamily = SCORE_FONT; // metronome marks, fingerings left or right of notes …
   }
 
   // 70 or 0.7 → ratio in 0.2…3.0
@@ -105,7 +109,8 @@ export class ScoreManager {
       .trim();
   }
 
-  async loadFromFile(file, zoom = 0.7) {
+  async loadFromFile(file, zoom = 0.7, { fingerings = this.fingerings } = {}) {
+    this.fingerings = !!fingerings;
     this.currentZoom = this._normalizeZoom(zoom);
     this.osmd.zoom = this.currentZoom;
 
@@ -117,22 +122,36 @@ export class ScoreManager {
     }
     const isMxl = cleanXml === null;
 
+    // read from the XML itself: rit. / rall. / accel. / a tempo (OSMD does not time them), tempo marks of words and
+    // a metronome mark, how the score numbers its bars
+    let xmlText = null;
+    try {
+      xmlText = isMxl ? await readMusicXmlText(file) : cleanXml;
+    } catch (err) {
+      console.warn("[score xml] not read:", err && err.message);
+    }
+    this.tempoWords = { ramps: [], resets: [], tempos: [], lines: [], marks: [] };
+    try {
+      if (xmlText) this.tempoWords = parseTempoWords(xmlText);
+    } catch (err) {
+      console.warn("[tempo words] not read:", err && err.message);
+    }
+
     try {
       await ensureScoreFont(); // text widths are measured during layout
       this._applyRules();
-      await this.osmd.load(isMxl ? file : cleanXml, file.name);
+      // slurs between voices / staves are drawn by the timeline, not by OSMD (prepareSlurs)
+      let slurs = { xml: null, crossSlurs: [] };
+      try { if (xmlText) slurs = prepareSlurs(xmlText); } catch (err) { console.warn("[slurs]", err && err.message); }
+      this.crossSlurs = slurs.crossSlurs;
+      const source = slurs.xml && slurs.xml !== xmlText ? slurs.xml : isMxl ? file : cleanXml;
+      await this.osmd.load(source, file.name);
       // CRITICAL: load() resets the zoom — set it again AFTER loading.
       this.osmd.zoom = this.currentZoom;
       this._applyRules();
       await this.osmd.render();
       this._fixSvgSize();
-      // rit. / rall. / accel. / a tempo: read from the XML itself (OSMD does not time them)
-      this.tempoWords = { ramps: [], resets: [] };
-      try {
-        this.tempoWords = parseTempoWords(await readMusicXmlText(file));
-      } catch (err) {
-        console.warn("[tempo words] not read:", err && err.message);
-      }
+      this._joinTempoMarks();
       return this.osmd;
     } catch (error) {
       console.error("OSMD load error:", error);
@@ -173,12 +192,25 @@ export class ScoreManager {
     return { hasInfo: !!sheet.HasBPMInfo, startBpm, changes };
   }
 
-  async setZoom(zoom) {
+  /** New note size (and fingerings on / off: that needs the score laid out again, not only redrawn). */
+  async setZoom(zoom, { fingerings } = {}) {
     this.currentZoom = this._normalizeZoom(zoom);
     this.osmd.zoom = this.currentZoom;
+    const relayout = typeof fingerings === "boolean" && fingerings !== this.fingerings;
+    if (typeof fingerings === "boolean") this.fingerings = fingerings;
     this._applyRules();
+    if (relayout) this.osmd.updateGraphic();
     await this.osmd.render();
     this._fixSvgSize();
+    this._joinTempoMarks();
+  }
+
+  _joinTempoMarks() {
+    try {
+      joinTempoMarks(this.containerEl, this.tempoWords && this.tempoWords.marks);
+    } catch (err) {
+      console.warn("[tempo marks]", err && err.message);
+    }
   }
 
   /**

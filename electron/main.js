@@ -3,12 +3,13 @@
 // IPC handlers check the sender and every argument. Strict CSP on app://; new windows, external navigation,
 // <webview> and permission requests are blocked. Do not loosen any of this.
 
-import { app, BrowserWindow, Menu, Notification, net, protocol, session, shell } from "electron";
+import { app, BrowserWindow, Menu, Notification, protocol, session, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { registerProjectIpc } from "./ipc-projects.js";
 import { registerFileIpc } from "./ipc-files.js";
+import { registerUpdateIpc } from "./ipc-update.js";
 import { handle } from "./ipc-common.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -78,6 +79,32 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }
 ]);
 
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".flac": "audio/flac",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".wasm": "application/wasm"
+};
+
+// CRITICAL (start-up): the files are read straight from disk / app.asar. With net.fetch(file://) the reply for
+// splash.html / index.html sometimes never arrived when both windows loaded at once: two hidden windows, nothing
+// on screen, and every later start quit at once (single instance) while that process lived on.
 function registerAppProtocol() {
   protocol.handle("app", async (request) => {
     const { pathname } = new URL(request.url);
@@ -86,11 +113,16 @@ function registerAppProtocol() {
     const file = path.normalize(path.join(DIST, rel));
     if (!file.startsWith(DIST + path.sep)) return new Response("Forbidden", { status: 403 });
     try {
-      const res = await net.fetch(pathToFileURL(file).toString());
-      const headers = new Headers(res.headers);
-      headers.set("Content-Security-Policy", CSP_PROD);
-      headers.set("X-Content-Type-Options", "nosniff");
-      return new Response(res.body, { status: res.status, headers });
+      const body = await fs.promises.readFile(file);
+      return new Response(body, {
+        status: 200,
+        headers: {
+          "Content-Type": MIME_TYPES[path.extname(file).toLowerCase()] || "application/octet-stream",
+          "Content-Length": String(body.length),
+          "Content-Security-Policy": CSP_PROD,
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
     } catch (_) {
       return new Response("Not found", { status: 404 });
     }
@@ -110,13 +142,44 @@ function hardenSession() {
   }
 }
 
-// Window icon. Windows: the packaged .exe carries its own icon (only dev runs need one).
-// Linux: always — X11 / Wayland show it in the task bar even when no .desktop file is installed.
+// Window icon, always given: on Windows the taskbar showed a blank icon for the packaged app when the window had
+// none of its own (the .exe icon was not used). The .ico sits beside app.asar (asarUnpack): Windows reads it as a
+// real file. Linux: X11 / Wayland show it in the task bar even when no .desktop file is installed.
 function resolveWindowIcon() {
   if (process.platform === "linux") return path.join(ROOT, "build", "icon.png"); // inside app.asar when packaged
-  if (app.isPackaged) return undefined;
-  const p = path.join(ROOT, "build", "icon.ico");
+  const p = path.join(ROOT, "build", "icon.ico").replace(/app\.asar([\\/])/, "app.asar.unpacked$1");
   return fs.existsSync(p) ? p : undefined;
+}
+
+const APP_ID = "com.echomasterworks.eqopartitura";
+
+/**
+ * Windows takes the taskbar icon from the Start-menu shortcut that carries the app's ID, not from the window. A
+ * shortcut made while the portable .exe was running pointed at its temporary copy, which is deleted when the app
+ * quits: blank icon from then on. The shortcut is made (or repaired) to point at the .exe the user started, with
+ * its icon. A shortcut whose target still exists (e.g. the installed app's) is left alone.
+ */
+function repairStartMenuShortcut() {
+  if (process.platform !== "win32" || !app.isPackaged) return;
+  const launcher = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  const lnk = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", "Eqo Partitura.lnk");
+  try {
+    let operation = "create";
+    if (fs.existsSync(lnk)) {
+      const cur = shell.readShortcutLink(lnk);
+      if (cur.target && fs.existsSync(cur.target) && cur.appUserModelId === APP_ID) return;
+      operation = "replace";
+    }
+    shell.writeShortcutLink(lnk, operation, {
+      target: launcher,
+      icon: launcher,
+      iconIndex: 0,
+      appUserModelId: APP_ID,
+      description: "Eqo Partitura"
+    });
+  } catch (err) {
+    console.warn("[shortcut]", err && err.message);
+  }
 }
 
 let mainWindow = null;
@@ -225,6 +288,22 @@ function createWindow({ withSplash = false } = {}) {
     }
   });
 
+  // Windows taskbar: the portable .exe runs the app from a temporary folder that is deleted when it quits, so a
+  // button pinned to the taskbar pointed there and showed a blank icon. Pin and icon now point at the .exe the
+  // user started (electron-builder portable: PORTABLE_EXECUTABLE_FILE).
+  if (process.platform === "win32" && app.isPackaged) {
+    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    try {
+      mainWindow.setAppDetails({
+        appId: APP_ID,
+        appIconPath: exe,
+        appIconIndex: 0,
+        relaunchCommand: `"${exe}"`,
+        relaunchDisplayName: "Eqo Partitura"
+      });
+    } catch (_) { /* older Windows */ }
+  }
+
   // Show the main window when the UI is fully drawn (app:ready) AND the splash has finished, with a short fade-in
   const win = mainWindow;
   let rendered = false;
@@ -307,6 +386,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", () => {
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
     mainWindow.focus();
   });
 
@@ -326,13 +406,15 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
-    if (process.platform === "win32") app.setAppUserModelId("com.echomasterworks.eqopartitura");
+    if (process.platform === "win32") app.setAppUserModelId(APP_ID);
+    repairStartMenuShortcut();
     if (app.isPackaged) Menu.setApplicationMenu(null); // no reload / devtools shortcuts in release builds
 
     registerAppProtocol();
     hardenSession();
     registerProjectIpc({ isAppUrl });
     registerFileIpc({ isAppUrl, getWindow: () => mainWindow });
+    registerUpdateIpc({ isAppUrl });
     handle("app:ready", isAppUrl, (event) => {
       const w = BrowserWindow.fromWebContents(event.sender);
       if (w) w.emit("echo-ready");

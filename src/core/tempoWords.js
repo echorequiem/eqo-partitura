@@ -8,6 +8,10 @@
 // Like MuseScore 4: the change runs along its dashed line ("rall. - - - -"); without a line, to the end of its
 // measure (at least two beats). After a ramp the new tempo holds until "a tempo" or the next written tempo.
 
+// Fermata shapes (MusicXML) → hold, relative to a normal fermata: MuseScore 4 holds very short ×1.25, short ×1.5,
+// normal ×2, long ×3, very long ×4 — i.e. (stretch − 1) × weight with the normal stretch on page 3.
+const FERMATA_WEIGHT = { normal: 1, angled: 0.5, "double-angled": 0.25, square: 2, "double-square": 3, "double-dot": 1, "half-curve": 1, curlew: 1 };
+
 // MuseScore 4 defaults for gradual tempo changes (end tempo as a factor of the tempo before it)
 const WORDS = [
   [/^(poco\s+)?(rit|ritard|ritardando|ritenuto|riten)\b/, 0.75],
@@ -84,7 +88,7 @@ async function inflate(b, e) {
 // --- the words and their positions ---
 /** Gradual tempo changes of a MusicXML score (see the top of this file). */
 export function parseTempoWords(xmlText) {
-  const out = { ramps: [], resets: [], tempos: [], lines: [] };
+  const out = { ramps: [], resets: [], tempos: [], lines: [], marks: [], fermatas: [] };
   if (!xmlText) return out;
   const doc = new DOMParser().parseFromString(xmlText, "application/xml");
   const part = doc.querySelector("part");
@@ -105,6 +109,7 @@ export function parseTempoWords(xmlText) {
   for (const measure of part.children) {
     if (measure.tagName !== "measure") continue;
     let cursor = 0, maxCursor = 0; // in divisions, inside the measure
+    let noteStart = 0; // where the last non-chord note started (a chord note shares it)
     const pending = [];
     for (const el of measure.children) {
       const tag = el.tagName;
@@ -113,7 +118,16 @@ export function parseTempoWords(xmlText) {
         if (d) divisions = Number(d.textContent) || divisions;
       } else if (tag === "note") {
         const dur = Number((el.querySelector(":scope > duration") || {}).textContent) || 0;
-        if (!el.querySelector(":scope > chord") && !el.querySelector(":scope > grace")) cursor += dur;
+        const isChord = !!el.querySelector(":scope > chord");
+        const isGrace = !!el.querySelector(":scope > grace");
+        if (!isChord && !isGrace) noteStart = cursor;
+        // fermata shape → how long it holds, relative to a normal one (MuseScore 4: ×2 normal, ×1.5 short …)
+        const ferm = el.querySelector(":scope > notations > fermata");
+        if (ferm && !isGrace) {
+          const shape = (ferm.textContent || "").trim() || "normal";
+          out.fermatas.push({ beat: measureStart + (isChord ? noteStart : cursor) / divisions, weight: FERMATA_WEIGHT[shape] ?? 1 });
+        }
+        if (!isChord && !isGrace) cursor += dur;
       } else if (tag === "backup") {
         cursor -= Number((el.querySelector("duration") || {}).textContent) || 0;
       } else if (tag === "forward") {
@@ -137,6 +151,28 @@ export function parseTempoWords(xmlText) {
           if (lastWords && lastWords.dashes === null) { lastWords.dashes = num; wordLines.push(lastWords); }
         }
         if (dash && dash.getAttribute("type") === "stop") dashStops.push({ beat, number: dash.getAttribute("number") || "1" });
+        // A tempo mark of words and a metronome mark, written on one line in MuseScore: "Più mosso (" ♩ = 176 ")".
+        // MuseScore 4.7 also writes it as words with the note as a character of its music font (Leland Text,
+        // U+ECA5 …), an empty metronome mark and the rest as words: "Più mosso (" + "" + "= 176)".
+        // OSMD makes one label of the words of each direction-type.
+        const parts = [];
+        for (const dt of el.querySelectorAll(":scope > direction-type")) {
+          const ws = [...dt.children].filter((c) => c.tagName === "words");
+          if (ws.length) {
+            const text = ws.map((w) => w.textContent).join("");
+            if (stripMusicChars(text).trim()) parts.push({ kind: "words", text });
+            const notes = [...text].map((ch) => SMUFL_NOTES[ch.codePointAt(0)]).filter(Boolean);
+            if (notes.length) parts.push({ kind: "note", note: notes.find((n) => n !== "dot") || "quarter", dot: notes.includes("dot") });
+          }
+          for (const c of dt.children) {
+            if (c.tagName !== "metronome" || c.getAttribute("print-object") === "no") continue;
+            const pm = c.querySelector("per-minute");
+            if (pm && pm.textContent.trim()) parts.push({ kind: "metronome", perMinute: pm.textContent.trim() });
+          }
+        }
+        if (parts.some((p) => p.kind === "words") && parts.some((p) => p.kind === "metronome" || p.kind === "note")) {
+          out.marks.push({ beat, parts, below: el.getAttribute("placement") === "below" });
+        }
         readSound(el, beat);
       } else if (tag === "sound") {
         readSound(el, measureStart + cursor / divisions);
@@ -156,7 +192,7 @@ export function parseTempoWords(xmlText) {
       if (stop) end = stop.beat;
     }
     if (end === null) end = Math.max(f.measureEnd, f.beat + 2);
-    if (end > f.beat) out.ramps.push({ startBeat: f.beat, endBeat: end, to: f.factor });
+    if (end > f.beat) out.ramps.push({ startBeat: f.beat, endBeat: end, to: f.factor, line: f.dashes !== null });
   }
   out.ramps.sort((a, b) => a.startBeat - b.startBeat);
   // the dashed lines themselves (OSMD draws the word but not its line — drawWordLines draws it)
@@ -176,7 +212,238 @@ export function parseTempoWords(xmlText) {
     if (!prev || t.metronome || !prev.metronome) byBeat.set(k, t);
   }
   out.tempos = [...byBeat.entries()].map(([beat, t]) => ({ beat, bpm: t.bpm })).sort((a, b) => a.beat - b.beat);
+  // A score that spells the change out with written tempos ("poco rit." over ♩=128, 123.6, … one every few
+  // beats, often hidden) is played by those tempos alone: the word on top would slow it down a second time,
+  // and a recording of the score drifted away from the notes after each such word. A word without a line also
+  // gives way to a tempo written at its own spot ("accel." on a hidden ♩=64 that holds until "Tempo I").
+  // MuseScore plays a rit. / accel. only as a gradual tempo change (exported with its dashed line); the same word
+  // written as plain text is not played, so a recording of the score keeps its tempo there (Mariage d'Amour: nine
+  // plain "rit." slowed the video down and the music ran ahead). Other programs' plain words still count.
+  const software = ((doc.querySelector("identification encoding software") || {}).textContent || "").toLowerCase();
+  const fromMuseScore = software.includes("musescore");
+  out.ramps = out.ramps.filter((r) => {
+    if (fromMuseScore && !r.line) return false;
+    const from = r.line ? r.startBeat + 1e-6 : r.startBeat - 1e-6;
+    return !out.tempos.some((t) => t.beat > from && t.beat < r.endBeat - 1e-6);
+  });
+  // MuseScore's recordings (measured on the C minor Prelude from WTC I, "rall." over its last two bars): a fermata
+  // under the dashed line is not held at all, and once the line ends the tempo is back where it was (the final
+  // chord's long fermata lasted ×3 at the old tempo). Played the same way here, the last chord comes on time.
+  if (fromMuseScore) {
+    for (const r of out.ramps) r.restore = true;
+    out.fermatas = out.fermatas.map((f) =>
+      out.ramps.some((r) => f.beat >= r.startBeat - 1e-6 && f.beat < r.endBeat - 1e-6) ? { ...f, weight: 0 } : f);
+  }
   return out;
+}
+
+// --- slurs between voices or staves ---
+// Which side of the notes a slur goes: its placement, else the sign of MuseScore's bezier-y at its start
+// (up is positive in MusicXML): a slur from the left hand up into the right hand may still bend below the notes.
+function slurSide(sl) {
+  const p = sl.getAttribute("placement");
+  if (p === "above" || p === "below") return p;
+  const y = parseFloat(sl.getAttribute("bezier-y"));
+  if (Number.isFinite(y) && y !== 0) return y > 0 ? "above" : "below";
+  return null;
+}
+
+/**
+ * MusicXML pairs a slur's start and stop by number, but MuseScore reuses number 1 for slurs that are open at the
+ * same time in two voices (a left-hand slur and a right-hand slur), and a slur may run from one hand's voice or
+ * staff to the other. OSMD then pairs the wrong ends and draws such slurs across the whole score. The slurs are
+ * paired here (same number; the same voice first, else the one opened last); those between two voices or staves
+ * — and stops without a start — are taken out of the XML that OSMD lays out, and returned to be drawn by the
+ * timeline (timelineBuilder: crossSlurs). Returns the XML unchanged when there is nothing to take out.
+ * @returns {{ xml: string, crossSlurs: { start: {beat, staff, voice}, stop: {beat, staff, voice}, placement }[] }}
+ */
+export function prepareSlurs(xmlText) {
+  const none = { xml: xmlText, crossSlurs: [] };
+  if (!xmlText || !/<slur\b/.test(xmlText)) return none;
+  const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+  if (doc.querySelector("parsererror")) return none;
+  const crossSlurs = [];
+  let changed = false;
+  for (const part of doc.querySelectorAll("part")) {
+    let divisions = 1;
+    let measureStart = 0;
+    const open = []; // { el, number, voice, staff, beat, measure }
+    let measureIndex = -1;
+    for (const measure of part.children) {
+      if (measure.tagName !== "measure") continue;
+      measureIndex++;
+      let cursor = 0, maxCursor = 0, noteStart = 0;
+      for (const el of measure.children) {
+        const tag = el.tagName;
+        const dur = Number((el.querySelector(":scope > duration") || {}).textContent) || 0;
+        if (tag === "attributes") {
+          const d = el.querySelector("divisions");
+          if (d) divisions = Number(d.textContent) || divisions;
+        } else if (tag === "backup") cursor -= dur;
+        else if (tag === "forward") cursor += dur;
+        else if (tag === "note") {
+          const isChord = !!el.querySelector(":scope > chord");
+          const isGrace = !!el.querySelector(":scope > grace");
+          if (!isChord && !isGrace) noteStart = cursor;
+          const at = {
+            beat: Math.round((measureStart + noteStart / divisions) * 1e4) / 1e4,
+            staff: Math.max(0, (Number((el.querySelector(":scope > staff") || {}).textContent) || 1) - 1),
+            voice: Number((el.querySelector(":scope > voice") || {}).textContent) || 1
+          };
+          for (const sl of el.querySelectorAll(":scope > notations > slur")) {
+            const type = sl.getAttribute("type");
+            const number = sl.getAttribute("number") || "1";
+            if (type === "start") { open.push({ el: sl, number, placement: slurSide(sl), grace: isGrace, measure: measureIndex, ...at }); continue; }
+            if (type !== "stop") continue;
+            const same = open.filter((o) => o.number === number);
+            // the same voice first; another voice's start only from close by (MuseScore leaves out an end of some
+            // slurs between the hands, and a start left open would otherwise catch a stop bars later)
+            const start = same.filter((o) => o.voice === at.voice).pop() ||
+              same.filter((o) => measureIndex - o.measure <= 2).pop();
+            if (!start) { sl.remove(); changed = true; continue; } // a stop without a start: OSMD would draw it to the end
+            open.splice(open.indexOf(start), 1);
+            if (start.voice !== at.voice || start.staff !== at.staff) {
+              if (!start.grace && !isGrace) crossSlurs.push({ start: { beat: start.beat, staff: start.staff, voice: start.voice }, stop: at, placement: start.placement });
+              start.el.remove();
+              sl.remove();
+              changed = true;
+            }
+          }
+          if (!isChord && !isGrace) cursor += dur;
+        }
+        if (cursor > maxCursor) maxCursor = cursor;
+      }
+      measureStart += maxCursor / divisions;
+    }
+    for (const o of open) { o.el.remove(); changed = true; } // starts that never stop
+  }
+  if (!changed) return none;
+  return { xml: new XMLSerializer().serializeToString(doc), crossSlurs };
+}
+
+// --- tempo marks of words and a metronome mark, on one line ---
+// SMuFL metronome notes (the music font of MuseScore's text: Leland Text): U+ECA2 … U+ECB7
+const SMUFL_NOTES = { 0xeca2: "whole", 0xeca3: "half", 0xeca4: "half", 0xeca5: "quarter", 0xeca6: "quarter", 0xeca7: "eighth", 0xeca8: "eighth", 0xeca9: "sixteenth", 0xecaa: "sixteenth", 0xecb7: "dot" };
+const stripMusicChars = (t) => String(t || "").replace(/[\uE000-\uF8FF]/g, "");
+const normLabel = (t) => norm(stripMusicChars(t));
+
+/** A metronome note drawn like the one in MuseScore's text (head on the baseline, stem up), em = font size. */
+function drawNote(doc, note, dot, em) {
+  const g = doc.createElementNS(SVG_NS, "g");
+  g.setAttribute("class", "echo-tempo-note");
+  const add = (tag, attrs) => { const e = doc.createElementNS(SVG_NS, tag); for (const k in attrs) e.setAttribute(k, String(attrs[k])); g.appendChild(e); return e; };
+  const hx = em * 0.3, hy = -em * 0.16, rx = em * 0.3, ry = em * 0.2;
+  const hollow = note === "half" || note === "whole";
+  add("ellipse", hollow
+    ? { cx: hx, cy: hy, rx: rx * 0.9, ry: ry * 0.85, transform: `rotate(-20 ${hx} ${hy})`, fill: "none", stroke: "#000000", "stroke-width": em * 0.08 }
+    : { cx: hx, cy: hy, rx, ry, transform: `rotate(-20 ${hx} ${hy})`, fill: "#000000" });
+  const sx = hx + rx * 0.88;
+  if (note !== "whole") add("rect", { x: sx - em * 0.07, y: hy - em * 0.85, width: em * 0.07, height: em * 0.85, fill: "#000000" });
+  const flags = note === "eighth" ? 1 : note === "sixteenth" ? 2 : 0;
+  for (let i = 0; i < flags; i++) {
+    const y0 = hy - em * 0.85 + i * em * 0.22;
+    add("path", { d: `M${sx} ${y0} c ${em * 0.05} ${em * 0.25} ${em * 0.38} ${em * 0.3} ${em * 0.3} ${em * 0.62} c ${em * 0.04} ${-em * 0.28} ${-em * 0.2} ${-em * 0.38} ${-em * 0.3} ${-em * 0.42} z`, fill: "#000000" });
+  }
+  if (dot) add("circle", { cx: hx + rx + em * 0.22 + (flags ? em * 0.2 : 0), cy: hy, r: em * 0.065, fill: "#000000" });
+  return g;
+}
+
+/**
+ * OSMD draws the pieces of such a tempo mark apart and stacks them ("Più mosso (" under "= 176)"), and a note
+ * written as a music-font character stays empty (the score's text font has none). The pieces are put on one line
+ * here, at the height of the highest one (the lowest one for a mark below the staff), with the note drawn in.
+ * @param marks parseTempoWords(...).marks
+ */
+export function joinTempoMarks(containerEl, marks) {
+  const svg = containerEl && containerEl.querySelector("svg");
+  if (!svg || !marks || !marks.length) return;
+  const doc = svg.ownerDocument;
+  const words = [...svg.querySelectorAll("g.osmd-tempo > text, g.osmd-words > text, g.vf-text > text")];
+  const metros = [...svg.querySelectorAll("g.vf-bpm")];
+  const used = new Set();
+  // VexFlow draws the note of a metronome mark beside its text group, both inside g.vf-stavetempo: move them together
+  const holder = (m) => (m.parentNode && /\bvf-stavetempo\b/.test(m.parentNode.getAttribute("class") || "") ? m.parentNode : m);
+  const center = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  for (const mark of marks) {
+    // anchor: the drawn metronome mark of this value, or else the first words; the other pieces nearest to it
+    const metroPart = mark.parts.find((p) => p.kind === "metronome");
+    const firstWords = mark.parts.find((p) => p.kind === "words");
+    const anchors = metroPart
+      ? metros.filter((m) => !used.has(m) && m.querySelector("text") && m.querySelector("text").textContent.includes(metroPart.perMinute))
+      : words.filter((w) => !used.has(w) && normLabel(w.textContent) === normLabel(firstWords.text));
+    let best = null;
+    for (const a of anchors) {
+      const c0 = center(a);
+      const pieces = [];
+      let cost = 0;
+      const taken = new Set();
+      for (const p of mark.parts) {
+        if (p.kind === "metronome") { pieces.push({ el: holder(a), text: a.querySelector("text"), kind: "metronome", key: a }); continue; }
+        if (p.kind === "note") { pieces.push({ kind: "note", note: p.note, dot: p.dot }); continue; }
+        if (!metroPart && p === firstWords) { taken.add(a); pieces.push({ el: a, text: a, kind: "words", key: a }); continue; }
+        const want = normLabel(p.text);
+        let w = null;
+        let wd = Infinity;
+        for (const el of words) {
+          if (used.has(el) || taken.has(el) || normLabel(el.textContent) !== want) continue;
+          const d = dist(center(el), c0);
+          if (d < wd) { wd = d; w = el; }
+        }
+        if (!w) { cost = Infinity; break; }
+        taken.add(w);
+        cost += wd;
+        pieces.push({ el: w, text: w, kind: "words", key: w });
+      }
+      if (cost < (best ? best.cost : Infinity) && cost < 400) best = { cost, pieces };
+    }
+    if (!best) continue;
+    const pieces = best.pieces;
+    pieces.forEach((p) => { if (p.key) used.add(p.key); });
+    const first = pieces.find((p) => p.kind === "words").text;
+    const fontSize = first.getAttribute("font-size") || "20px";
+    const em = parseFloat(fontSize) || 20;
+    for (const p of pieces) {
+      // the music-font character is drawn as a note instead (the text font has none)
+      if (p.kind === "words" && stripMusicChars(p.text.textContent) !== p.text.textContent) p.text.textContent = stripMusicChars(p.text.textContent).replace(/\s+$/, "");
+      if (p.kind !== "metronome") continue; // its text in the font of the words (the note keeps its size)
+      p.text.setAttribute("font-size", fontSize);
+      p.text.setAttribute("font-weight", first.getAttribute("font-weight") || "normal");
+      p.text.setAttribute("font-style", first.getAttribute("font-style") || "normal");
+    }
+    const baselineOf = (p) => Number(p.text.getAttribute("y")) || 0;
+    const ys = pieces.filter((p) => p.kind !== "note").map(baselineOf);
+    const baseline = mark.below ? Math.max(...ys) : Math.min(...ys);
+    let cursor = null; // right edge so far (user units)
+    let prevText = "";
+    for (const p of pieces) {
+      const txt = p.kind === "words" ? p.text.textContent : "";
+      // no space after "(" or before ")" / "," — a word space otherwise
+      const gap = cursor === null ? 0 : /[(\s]$/.test(prevText) || /^[)\],.;:\s]/.test(txt) ? em * 0.08 : em * 0.3;
+      if (p.kind === "note") {
+        if (cursor === null) continue;
+        const g = drawNote(doc, p.note, p.dot, em);
+        g.setAttribute("transform", `translate(${(cursor + gap).toFixed(2)} ${baseline.toFixed(2)})`);
+        first.parentNode.appendChild(g);
+        let bb;
+        try { bb = g.getBBox(); } catch (_) { bb = null; }
+        cursor = cursor + gap + (bb ? bb.x + bb.width : em * 0.7);
+        prevText = "♩";
+        continue;
+      }
+      let bb;
+      try { bb = p.el.getBBox(); } catch (_) { bb = null; }
+      if (!bb) continue;
+      const dx = cursor === null ? 0 : cursor + gap - bb.x; // the first piece stays where OSMD put it (horizontally)
+      const dy = baseline - baselineOf(p);
+      if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+        const orig = p.el.getAttribute("transform") || "";
+        p.el.setAttribute("transform", `translate(${dx.toFixed(2)} ${dy.toFixed(2)}) ${orig}`.trim());
+      }
+      cursor = bb.x + dx + bb.width;
+      prevText = p.kind === "words" ? txt : "♩ = " + p.text.textContent;
+    }
+  }
 }
 
 // --- drawing the dashed lines into the score ---

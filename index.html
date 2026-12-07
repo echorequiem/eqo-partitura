@@ -57,9 +57,30 @@
             <option value="es">Español</option>
             <option value="it">Italiano</option>
             <option value="pt">Português</option>
+            <option value="nl">Nederlands</option>
+            <option value="pl">Polski</option>
+            <option value="cs">Čeština</option>
+            <option value="hu">Magyar</option>
+            <option value="ro">Română</option>
+            <option value="sv">Svenska</option>
+            <option value="nb">Norsk</option>
+            <option value="da">Dansk</option>
+            <option value="fi">Suomi</option>
+            <option value="el">Ελληνικά</option>
             <option value="ru">Русский</option>
+            <option value="uk">Українська</option>
+            <option value="ar">العربية</option>
+            <option value="he">עברית</option>
+            <option value="fa">فارسی</option>
+            <option value="hi">हिन्दी</option>
+            <option value="th">ไทย</option>
+            <option value="vi">Tiếng Việt</option>
+            <option value="id">Bahasa Indonesia</option>
+            <option value="ms">Bahasa Melayu</option>
             <option value="ja">日本語</option>
-            <option value="zh">中文</option>
+            <option value="ko">한국어</option>
+            <option value="zh">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
           </select>
           <label class="sound-row" data-i18n-title="uiSounds"><svg class="d-ico" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><input type="checkbox" class="d-toggle" id="ui-sound-toggle" checked /></label>
         </div>
@@ -128,6 +149,7 @@
                       <button class="pill" data-fps="24">24</button>
                       <button class="pill" data-fps="25">25</button>
                       <button class="pill" data-fps="30">30</button>
+                      <button class="pill" data-fps="50">50</button>
                       <button class="pill active" data-fps="60">60</button>
                       <button class="pill" data-fps="120">120</button>
                     </div>
@@ -140,6 +162,16 @@
                       <button class="pill" data-aspect="1-1">1:1</button>
                       <button class="pill" data-aspect="4-3">4:3</button>
                       <button class="pill" data-aspect="4-5">4:5</button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <span class="field-name" data-i18n-html="aspectHalf"></span>
+                    <div class="seg" id="aspect-half-group">
+                      <button class="pill" data-aspect="32-9">32:9</button>
+                      <button class="pill" data-aspect="9-8">9:8</button>
+                      <button class="pill" data-aspect="2-1">2:1</button>
+                      <button class="pill" data-aspect="8-3">8:3</button>
+                      <button class="pill" data-aspect="8-5">8:5</button>
                     </div>
                   </div>
                   <div class="field">
@@ -182,8 +214,17 @@
                       <button class="color-btn" data-color="#FF6D00" style="background:#FF6D00;" title="#FF6D00"></button>
                       <button class="color-btn" data-color="#AA00FF" style="background:#AA00FF;" title="#AA00FF"></button>
                     </div>
-                    <span class="sub-label" data-i18n="savedColors"></span>
-                    <div class="color-picker-group saved-colors" id="saved-colors"></div>
+                    <!-- left: two matching colours we suggest (staff 1 / staff 2); right: the user's saved colours -->
+                    <div class="color-split">
+                      <div class="color-col">
+                        <span class="sub-label" data-i18n="colorPairs"></span>
+                        <div class="color-picker-group pair-presets" id="pair-presets"></div>
+                      </div>
+                      <div class="color-col saved-col">
+                        <span class="sub-label" data-i18n="savedColors"></span>
+                        <div class="color-picker-group saved-colors" id="saved-colors"></div>
+                      </div>
+                    </div>
                     <div class="picker-side">
                       <span class="sub-label" data-i18n="freeColor"></span>
                       <div class="hex-row">
@@ -392,33 +433,48 @@
               </div>
             </article>
 
-            <div class="settings-strip">
-              <article class="d-card d-rise" style="--i:2">
-                <div class="row"><span class="d-label sec" data-i18n="diamondTitle"></span><span id="lbl-diamond-count" class="d-chip"></span></div>
+            <!-- settings in one card, one category at a time -->
+            <article class="d-card settings-panel d-rise" style="--i:2">
+              <div class="seg tabs p3-tabs" role="tablist">
+                <button type="button" class="pill p3-tab active" data-tab="tempo" data-i18n="tabTempoMap"></button>
+                <button type="button" class="pill p3-tab" data-tab="timing" data-i18n="secTempo"></button>
+                <button type="button" class="pill p3-tab" data-tab="view" data-i18n="secView"></button>
+                <button type="button" class="pill p3-tab" data-tab="info" data-i18n="secOverlay"></button>
+              </div>
+
+              <!-- tempo map: diamonds, the tempo curve, start tempo, music offset -->
+              <div class="p3-pane active" data-pane="tempo">
                 <div class="diamond-row">
                   <button id="add-diamond-btn" class="d-btn is-sm" data-i18n="diamond"></button>
-                  <div id="diamond-track" class="diamond-track"></div>
+                  <button id="tempo-list-btn" class="d-btn is-sm" data-i18n="tempoListBtn"></button>
+                  <span id="lbl-diamond-count" class="d-chip"></span>
                 </div>
+                <div id="diamond-track" class="diamond-track" data-i18n-title="tlTrackHint"><canvas id="tempo-curve" class="tempo-curve"></canvas><i id="tempo-curve-head" class="tempo-curve-head"></i></div>
                 <div class="inline-fields">
                   <label class="num-field"><span data-i18n="baseBpm"></span><input type="number" id="bpm-input" class="d-input num-input" value="120" min="20" max="400" step="any" /></label>
                   <label class="num-field" id="audio-offset-mini" style="display: none;"><span data-i18n="audioOffsetShort"></span><input type="number" id="audio-offset-input-3" class="d-input num-input" value="0" step="0.05" min="-600" max="600" /></label>
                 </div>
-              </article>
+                <!-- recording check: where the notes and the music track drift apart (ui/syncReport.js) -->
+                <div class="sync-row" id="sync-row" hidden>
+                  <button id="sync-check-btn" class="d-btn is-sm" data-i18n="syncCheck"></button>
+                  <span id="sync-state" class="d-chip sync-state" data-i18n="syncFollowing" data-i18n-title="syncFollowingTip" hidden></span>
+                  <button id="sync-undo-btn" class="d-btn is-sm is-ghost" data-i18n="syncUndo" hidden></button>
+                </div>
+              </div>
 
-              <article class="d-card d-rise" style="--i:3">
-                <span class="d-label sec" data-i18n="secTempo"></span>
+              <!-- timing: fermatas, tap tempo ("Set" makes it the start tempo or a diamond here) -->
+              <div class="p3-pane" data-pane="timing">
                 <label class="slider-row"><span><span data-i18n="fermataStretch"></span><b class="d-mono d-accent">×<span id="fermata-val">2.00</span></b></span>
                   <input type="range" class="d-range" id="fermata-range" min="1" max="6" step="0.05" value="2" /></label>
-                <!-- tap tempo: tap along with the recording (button or T); "Set" makes it the start tempo or a diamond here -->
                 <div class="tap-row">
                   <button id="tap-btn" class="d-btn is-sm tap-btn" data-i18n-title="tapHint"><span data-i18n="tapTempo"></span> <kbd>T</kbd></button>
                   <b id="tap-bpm" class="d-mono d-accent tap-bpm">♩ —</b>
                   <button id="tap-apply" class="d-btn is-sm is-positive" disabled data-i18n="tapApply"></button>
                 </div>
-              </article>
+              </div>
 
-              <article class="d-card d-rise" style="--i:4">
-                <span class="d-label sec" data-i18n="secView"></span>
+              <!-- view: theme, note size, playhead, keyboard, fingerings -->
+              <div class="p3-pane" data-pane="view">
                 <div class="row">
                   <span data-i18n="animTheme"></span>
                   <div class="seg" id="anim-theme-group">
@@ -430,11 +486,11 @@
                   <input type="range" class="d-range" id="zoom-range" min="30" max="150" value="70" /></label>
                 <label class="row"><span data-i18n="playhead"></span><input type="checkbox" class="d-toggle" id="playhead-toggle" checked /></label>
                 <label class="row"><span data-i18n="keyboardView"></span><input type="checkbox" class="d-toggle" id="keyboard-toggle" /></label>
-              </article>
+                <label class="row"><span data-i18n="fingerings"></span><input type="checkbox" class="d-toggle" id="fingering-toggle" checked /></label>
+              </div>
 
-              <!-- live values in a corner of the video (optional): tempo and notes played -->
-              <article class="d-card d-rise" style="--i:5">
-                <span class="d-label sec" data-i18n="secOverlay"></span>
+              <!-- live values in a corner of the video (optional): notes played, speed, tempo -->
+              <div class="p3-pane" data-pane="info">
                 <label class="row"><span data-i18n="ovNotes"></span><input type="checkbox" class="d-toggle" id="info-notes-toggle" /></label>
                 <label class="row"><span data-i18n="ovSpeed"></span><input type="checkbox" class="d-toggle" id="info-speed-toggle" /></label>
                 <label class="row"><span data-i18n="ovTempo"></span><input type="checkbox" class="d-toggle" id="info-bpm-toggle" /></label>
@@ -447,8 +503,8 @@
                     <button class="pill-mini" data-corner="br" data-i18n-title="ovBR">↘</button>
                   </div>
                 </div>
-              </article>
-            </div>
+              </div>
+            </article>
           </div>
 
           <!-- glass player bar -->
@@ -559,6 +615,26 @@
           <button id="modal-delete-btn" class="d-btn is-danger" style="display: none;" data-i18n="dmDelete"></button>
           <button id="modal-cancel-btn" class="d-btn is-ghost" data-i18n="cancel"></button>
           <button id="modal-save-btn" class="d-btn is-positive is-solid" data-i18n="apply"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- tempo list: every diamond with its bar and time (edit, delete, go there); all tempos at once -->
+    <div id="tempo-list-modal" class="modal-overlay" style="display: none;">
+      <div class="modal-card d-glass wide tempo-list-card">
+        <div class="modal-header"><span data-i18n="tlTitle"></span></div>
+        <div class="modal-body">
+          <div class="tl-tools">
+            <label class="num-field"><span data-i18n="tlScale"></span><input type="number" id="tl-scale" class="d-input num-input" value="100" min="25" max="400" step="any" /><span>%</span></label>
+            <button id="tl-scale-apply" class="d-btn is-sm is-positive" data-i18n="apply"></button>
+          </div>
+          <p class="tl-hint" data-i18n="tlScaleHint"></p>
+          <div id="tl-list" class="template-list tl-list"></div>
+        </div>
+        <div class="modal-footer">
+          <button id="tl-reread" class="d-btn is-ghost tl-left" data-i18n="tlReread"></button>
+          <button id="tl-clear" class="d-btn is-danger" data-i18n="tlClear"></button>
+          <button id="tl-close" class="d-btn is-ghost" data-i18n="close"></button>
         </div>
       </div>
     </div>

@@ -19,6 +19,9 @@ export function keyboardHeight(W, H) {
   return Math.round(Math.min(H * 0.17, W * 0.12));
 }
 
+/** A small margin kept free above and below the score in a frame of height H (px), preview and video alike. */
+export const scorePad = (H) => Math.round(H * 0.015);
+
 /**
  * How far the centred score moves down (+) or up (−) to stay clear of what sits above it (the live info in a top
  * corner: topRoom) and below it (the keyboard, the live info in a bottom corner: bottomRoom) — only as far as

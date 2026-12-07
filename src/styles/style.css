@@ -519,6 +519,11 @@ label.row { cursor: pointer; }
 }
 .color-btn:hover { transform: scale(1.08); }
 .color-btn.active { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+.color-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.color-col { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.color-col.saved-col { padding-left: 16px; border-left: 1px solid var(--line); }
+.pair-presets { gap: 7px; }
+.pair-btn { background: linear-gradient(135deg, var(--pa) 0 50%, var(--pb) 50% 100%); }
 .no-saved-text { font-size: var(--fs-xs); font-style: italic; color: var(--soft); }
 
 .picker-side { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -643,6 +648,9 @@ label.row { cursor: pointer; }
 .score-diamond-pin { position: absolute; top: 8px; display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); pointer-events: auto; cursor: pointer; }
 .score-diamond-shape { width: 10px; height: 10px; rotate: 45deg; background: var(--ana); box-shadow: 0 0 0 1.5px #fff; }
 .score-diamond-label { margin-top: 4px; padding: 1px 6px; border-radius: var(--r-pill); font: 600 10px var(--font-mono); color: var(--on-ana); background: var(--ana); }
+/* dense tempo maps (a tempo every beat or two): the label only where it has room, a smaller diamond elsewhere */
+.score-diamond-pin.no-label .score-diamond-label { display: none; }
+.score-diamond-pin.no-label .score-diamond-shape { width: 7px; height: 7px; margin-top: 1px; opacity: 0.75; }
 
 .score-loading { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; font-weight: 600; color: #fff; background: rgba(0, 0, 0, 0.55); pointer-events: none; }
 
@@ -666,12 +674,36 @@ label.row { cursor: pointer; }
 .viewport .note-active[stroke]:not([stroke="none"]),
 .viewport .note-active *[stroke]:not([stroke="none"]) { stroke: var(--note-glow) !important; }
 
-.settings-strip { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-4); }
-.settings-strip .d-card { padding: 18px 20px; }
+/* page 3 settings: one card, a row of tabs, one category at a time laid out across the width */
+.settings-panel { display: flex; flex-direction: column; gap: 12px; padding: 12px 18px 14px; }
+.settings-panel .p3-tabs { align-self: flex-start; max-width: 100%; }
+.settings-panel .p3-tabs .pill { flex: 0 1 auto; padding: 0 16px; }
+.p3-pane { display: none; }
+.p3-pane.active { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 32px; align-items: center; min-height: 72px; }
+.p3-pane[data-pane="tempo"].active { grid-template-columns: auto minmax(200px, 1fr) auto; }
+.p3-pane[data-pane="timing"].active { grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr); }
+.p3-pane .diamond-row .d-chip { margin-left: 4px; }
+.p3-pane .inline-fields { flex-wrap: nowrap; }
 
 .diamond-row { display: flex; align-items: center; gap: var(--s-3); }
-.diamond-track { position: relative; flex: 1; height: 32px; border-radius: var(--r-pill); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
-.diamond-marker { position: absolute; top: 50%; width: 10px; height: 10px; rotate: 45deg; transform: translate(-50%, -50%); background: var(--ana); cursor: pointer; }
+.diamond-track { position: relative; flex: none; min-width: 0; height: 34px; overflow: hidden; border-radius: var(--r-pill); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; touch-action: none; }
+/* the tempo over the whole piece (start tempo, then each diamond) and where the playhead is */
+.tempo-curve { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tempo-curve-head { position: absolute; top: 5px; bottom: 5px; left: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); opacity: 0.8; pointer-events: none; }
+.tempo-list-card { width: 520px; }
+.tl-tools { display: flex; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; }
+.tl-hint { margin: 0; font-size: var(--fs-xs); opacity: 0.75; }
+.tl-list { max-height: min(46vh, 380px); margin-bottom: 0; }
+.tl-row { gap: 10px; padding: 4px 6px; }
+.tl-go { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 5px 6px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.tl-go:hover, .tl-go:focus-visible { background: color-mix(in srgb, var(--ana) 16%, transparent); }
+.tl-place { font-weight: 600; white-space: nowrap; }
+.tl-time { font-size: var(--fs-xs); opacity: 0.65; }
+.tl-unit { opacity: 0.7; }
+.tl-bpm { width: 88px; height: 30px; }
+.tl-del, .tl-del-space { width: 32px; padding: 0; flex: none; }
+.tempo-list-card .modal-footer { flex-wrap: wrap; }
+.tempo-list-card .tl-left { margin-right: auto; }
 .inline-fields { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
 .num-field { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); cursor: text; }
 
@@ -870,9 +902,7 @@ label.row { cursor: pointer; }
 .tab-pane[data-pane="bg"] > .sub-label { margin-top: 2px; }
 .tab-pane[data-pane="bg"] .pair-grid .toggle-row.compact { min-height: 34px; }
 
-/* page 3: four setting cards; the live info is drawn over the stage */
-.settings-strip { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
-.settings-strip .d-card { gap: 10px; }
+/* page 3: the live info is drawn over the stage */
 .corner-seg { flex-wrap: nowrap; }
 .corner-seg .pill-mini { min-width: 30px; padding: 0 6px; font-size: 13px; }
 .info-canvas { position: absolute; inset: 0; z-index: 12; width: 100%; height: 100%; pointer-events: none; }
@@ -914,3 +944,37 @@ label.row { cursor: pointer; }
 .viewport .score-track { top: calc(50% + var(--score-shift, 0px)); } /* clear of keyboard and live info */
 .app-toast { position: fixed; left: 50%; bottom: 84px; z-index: 10000; transform: translate(-50%, 8px); padding: 8px 16px; border-radius: 10px; font-size: var(--fs-sm); opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; }
 .app-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---- Recording check (ui/syncReport.js) ---- */
+.sync-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+.sync-row[hidden], .sync-state[hidden], #sync-undo-btn[hidden] { display: none; }
+.sync-state { color: var(--pos); }
+.sync-card { width: 640px; max-height: calc(100vh - 48px); }
+.sync-card .modal-body { overflow-y: auto; min-height: 0; }
+.sync-summary { margin: 0; color: var(--text); font-weight: 600; }
+.sync-summary.is-ok { color: var(--pos); }
+.sync-warn { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
+.sync-chart { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel-2); }
+.sync-chart .sync-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+.sync-chart .sync-zero { stroke: var(--line-2); stroke-width: 1.2; }
+.sync-chart .sync-band { fill: var(--ana); opacity: 0.14; }
+.sync-chart .sync-area { fill: var(--ana); opacity: 0.18; }
+.sync-chart .sync-line { fill: none; stroke: var(--ana); stroke-width: 1.8; stroke-linejoin: round; }
+.sync-chart .sync-tick { fill: var(--muted); font-size: 10px; font-family: var(--font); }
+.sync-chart .sync-dim { opacity: 0.7; }
+.sync-sub { color: var(--text); font-weight: 600; font-size: var(--fs-sm); margin-top: var(--s-1, 4px); }
+.sync-list { display: flex; flex-direction: column; gap: var(--s-2); }
+.sync-item { display: flex; align-items: flex-start; gap: var(--s-3); padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel-2); }
+.sync-item-main { flex: 1; min-width: 0; }
+.sync-item-text { color: var(--text); font-size: var(--fs-sm); }
+.sync-item-why { color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
+.sync-delta { flex: none; min-width: 64px; justify-content: center; }
+.sync-go { flex: none; }
+.sync-hint { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.app-toast.sync-notice { display: flex; align-items: center; gap: var(--s-3); padding: 8px 10px 8px 16px; }
+.app-toast.sync-notice.show { pointer-events: auto; }
+.app-version { cursor: pointer; }
+
+/* Right-to-left languages (ar, he, fa): the layout mirrors, but time runs left to right like the score,
+   and colour codes / numbers keep their order */
+[dir="rtl"] input[type="range"], [dir="rtl"] .hex-input, [dir="rtl"] .time-label { direction: ltr; }
