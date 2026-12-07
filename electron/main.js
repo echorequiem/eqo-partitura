@@ -3,10 +3,10 @@
 // IPC handlers check the sender and every argument. Strict CSP on app://; new windows, external navigation,
 // <webview> and permission requests are blocked. Do not loosen any of this.
 
-import { app, BrowserWindow, Menu, Notification, net, protocol, session, shell } from "electron";
+import { app, BrowserWindow, Menu, Notification, protocol, session, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { registerProjectIpc } from "./ipc-projects.js";
 import { registerFileIpc } from "./ipc-files.js";
 import { registerUpdateIpc } from "./ipc-update.js";
@@ -79,6 +79,32 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }
 ]);
 
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".flac": "audio/flac",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
+  ".wasm": "application/wasm"
+};
+
+// CRITICAL (start-up): the files are read straight from disk / app.asar. With net.fetch(file://) the reply for
+// splash.html / index.html sometimes never arrived when both windows loaded at once: two hidden windows, nothing
+// on screen, and every later start quit at once (single instance) while that process lived on.
 function registerAppProtocol() {
   protocol.handle("app", async (request) => {
     const { pathname } = new URL(request.url);
@@ -87,11 +113,16 @@ function registerAppProtocol() {
     const file = path.normalize(path.join(DIST, rel));
     if (!file.startsWith(DIST + path.sep)) return new Response("Forbidden", { status: 403 });
     try {
-      const res = await net.fetch(pathToFileURL(file).toString());
-      const headers = new Headers(res.headers);
-      headers.set("Content-Security-Policy", CSP_PROD);
-      headers.set("X-Content-Type-Options", "nosniff");
-      return new Response(res.body, { status: res.status, headers });
+      const body = await fs.promises.readFile(file);
+      return new Response(body, {
+        status: 200,
+        headers: {
+          "Content-Type": MIME_TYPES[path.extname(file).toLowerCase()] || "application/octet-stream",
+          "Content-Length": String(body.length),
+          "Content-Security-Policy": CSP_PROD,
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
     } catch (_) {
       return new Response("Not found", { status: 404 });
     }
@@ -355,6 +386,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", () => {
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
     mainWindow.focus();
   });
 
