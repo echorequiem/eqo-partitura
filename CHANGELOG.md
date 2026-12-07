@@ -3,9 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [1.1.1] - 2026-11-30
+## [1.1.1] - 2026-12-07
 
 ### Fixed
+- **The app sometimes did not open:** at start the page reached the window late or never (the app read its own
+  files with a network request), so the app stayed hidden and every later click did nothing while that hidden
+  copy lived on. The files are now read straight from the app package.
 - **Slurs between the hands drawn across the whole score:** MuseScore reuses slur number 1 for slurs open at
   the same time in both hands and leaves out an end of some slurs that cross from one hand to the other, so OSMD
   paired the wrong ends and drew slurs thousands of pixels long (Prelude in C minor, BWV 847: up to 1942 px, lit
@@ -65,8 +68,8 @@ All notable changes to this project are documented here. The format follows
   breath between the steps and a two-note bell when a video is ready, with a touch of room — instead of the plain
   bleeps.
 - **Faster start:** the portable .exe unpacks the app on every start; it now uses a ZIP package (unpacks in
-  about 6 s instead of 15 s on a test machine; the .exe is 153 MB instead of 117 MB), and only the 10 interface
-  languages are packed.
+  about 6 s instead of 15 s on a test machine; the .exe is 153 MB instead of 117 MB), and only 13 of Chromium's
+  own language packs are packed (they cover system menus only; every text of the app is in all 31 languages).
 
 ## [1.1.0] - 2026-11-24
 
