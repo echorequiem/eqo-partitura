@@ -52,7 +52,7 @@ const musicLoadedText = $("music-loaded-text");
 const musicDropZoneWrap = $("music-drop-zone-wrap");
 const projectsListContainer = $("projects-list-container");
 const fpsButtons = $$("#fps-group .pill");
-const aspectButtons = $$("#aspect-group .pill");
+const aspectButtons = $$("#aspect-group .pill, #aspect-half-group .pill");
 const resButtons = $$("#res-group .pill");
 const bitrateButtons = $$("#bitrate-group .pill");
 const BITRATES = [0, 8, 16, 32, 50]; // Mbit/s choices on page 1 (0 = automatic)

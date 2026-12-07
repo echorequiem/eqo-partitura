@@ -32,6 +32,10 @@ All notable changes to this project are documented here. The format follows
   room to within a few pixels — the same in the preview and the video.
 
 ### Added
+- **Half-height video sizes** (page 1 · Video format): 32:9, 9:8, 2:1, 8:3 and 8:5 — each is exactly the top or
+  bottom half of 16:9, 9:16, 1:1, 4:3 and 4:5 at the chosen resolution, so two of them stacked make one full video
+  (2:1 at 1080p is 1080×540; two of them, 1080×1080).
+- **50 FPS** among the frame rates.
 - **Recording check** (page 3 · Tempo map, once a music track is in): the app listens to the recording, finds
   every note of the score in it and shows where the notes and the music drift apart — a chart along the piece
   and one line per place with the bars, how much, and why (a fermata held longer or shorter, a rit. / accel.

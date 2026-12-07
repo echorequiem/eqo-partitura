@@ -35,10 +35,22 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const even = (v) => Math.max(2, Math.round(v / 2) * 2);
 
 const BASE_HEIGHTS = { "720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160 };
-export const ASPECTS = { "16-9": [16, 9], "9-16": [9, 16], "1-1": [1, 1], "4-3": [4, 3], "4-5": [4, 5] };
+export const ASPECTS = {
+  "16-9": [16, 9], "9-16": [9, 16], "1-1": [1, 1], "4-3": [4, 3], "4-5": [4, 5],
+  // half height: two of these stacked make the ratio on the right (2:1 + 2:1 = 1:1)
+  "32-9": [32, 9], "9-8": [9, 8], "2-1": [2, 1], "8-3": [8, 3], "8-5": [8, 5]
+};
+export const HALF_OF = { "32-9": "16-9", "9-8": "9-16", "2-1": "1-1", "8-3": "4-3", "8-5": "4-5" };
 
-/** The short side equals the chosen resolution (720/1080/1440/2160). */
+/**
+ * The short side equals the chosen resolution (720/1080/1440/2160). A half size is exactly the top or bottom half
+ * of its full size at that resolution: same width, half the height (2:1 at 1080p = 1080×540, two of them 1080×1080).
+ */
 export function getRenderDimensions(aspect, resolution) {
+  if (HALF_OF[aspect]) {
+    const full = getRenderDimensions(HALF_OF[aspect], resolution);
+    return { width: full.width, height: even(full.height / 2) };
+  }
   const short = BASE_HEIGHTS[resolution] || 1080;
   const [aw, ah] = ASPECTS[aspect] || ASPECTS["16-9"];
   if (aw >= ah) return { width: even((short * aw) / ah), height: even(short) };
