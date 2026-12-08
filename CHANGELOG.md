@@ -3,6 +3,32 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] - 2026-12-08
+
+### Added
+- **Every symbol of the MuseScore palettes** is drawn: all fermata shapes (very short, short, angled, normal,
+  long, square, very long, curlew, above and below), stress / unstress, spiccato, open string, thumb position,
+  Haydn turn, shake, vertical turn, schleifer, caesura, segno and coda, metric modulations ("♩ = ♩") and 22ma.
+  The music signs come from the Leland and Bravura fonts (SIL Open Font License 1.1).
+- **Each kind of symbol glows in its own way** — the same in the preview and the video: dynamics strike as hard
+  as they are loud (soft ones bloom in), accents punch, staccato sparks, ornaments pulse once per note, tremolos
+  flicker, fermatas swell and settle over the hold, the light climbs an arpeggio from the bottom note to the top,
+  hairpins, pedals, 8va and text lines fill with the playhead (rit. lines with slow ripples that slow down,
+  accel. with quick ones), tempo marks and words shine once, segno / coda / D.C. / Fine pulse like a beacon,
+  breath marks and caesuras fade out like a breath.
+- **Lines of the "Lines" palette:** rit. / accel. lines and text lines with their own style (solid, dashed,
+  dotted, with or without hooks), above or below the staff.
+- **Repeats, voltas (1. / 2. endings), D.C., D.S., Fine and To Coda are played** in the order MuseScore plays
+  them: at a repeat sign the camera glides back to where the repeat starts, a first ending is skipped the
+  second time through, after a D.C. / D.S. the music stops at Fine or jumps to the Coda. The score stays one
+  line with every bar once. A "Play repeats" switch in the timing settings (shown only when the score has
+  repeats) turns it off.
+
+### Fixed
+- **Text between the piano staves** (dynamics, words) no longer sits on the barline that joins the two staves:
+  the barline is broken around the text, as in MuseScore.
+- **Notes after a D.C. al Fine** lost their symbols: the score is now read in the written order.
+
 ## [1.1.1] - 2026-12-07
 
 ### Fixed
