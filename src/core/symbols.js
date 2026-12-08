@@ -345,3 +345,63 @@ export function marksFx(kinds) {
   if (kinds.has("steady")) return null;
   return "glint";
 }
+
+// --- barlines under text between the staves ---
+const CUT = "echo-cut";
+
+/**
+ * A barline that runs from one staff to the next (a piano's) is broken where text stands between the staves,
+ * as MuseScore does, so the text stays readable ("poco a poco più mosso" over a barline was struck through).
+ * Run after everything that moves text (drawWordLines); the cuts of an earlier run are undone first.
+ */
+export function cutBarlines(svg) {
+  if (!svg) return;
+  for (const el of svg.querySelectorAll("." + CUT)) el.remove();
+  for (const el of svg.querySelectorAll(`[${HIDDEN}="cut"]`)) { el.removeAttribute("display"); el.removeAttribute(HIDDEN); }
+  const svgRect = svg.getBoundingClientRect();
+  if (!svgRect.width) return;
+  const vb = svg.viewBox && svg.viewBox.baseVal;
+  const k = vb && vb.width > 0 ? vb.width / svgRect.width : 1;
+  const oy = vb ? vb.y : 0;
+  const ox = vb ? vb.x : 0;
+  // text boxes in user units
+  const boxes = [];
+  for (const t of svg.querySelectorAll("text, g.echo-music-text")) {
+    if (t.closest("[display='none']")) continue;
+    const r = t.getBoundingClientRect();
+    if (!(r.width > 0)) continue;
+    boxes.push({ x0: (r.left - svgRect.left) * k + ox, x1: (r.right - svgRect.left) * k + ox, y0: (r.top - svgRect.top) * k + oy, y1: (r.bottom - svgRect.top) * k + oy });
+  }
+  if (!boxes.length) return;
+  const PAD = 2.5; // user units of clear space above and below the text
+  // the barline from staff to staff (VexFlow draws it as a connector; the barlines in each staff stay whole)
+  for (const rect of svg.querySelectorAll("g.vf-connector > rect")) {
+    const x = Number(rect.getAttribute("x")), y = Number(rect.getAttribute("y"));
+    const w = Number(rect.getAttribute("width")), h = Number(rect.getAttribute("height"));
+    if (![x, y, w, h].every(Number.isFinite) || !(h > 0)) continue;
+    const gaps = boxes
+      .filter((b) => b.x1 > x - 1 && b.x0 < x + w + 1 && b.y1 > y && b.y0 < y + h)
+      .map((b) => [Math.max(y, b.y0 - PAD), Math.min(y + h, b.y1 + PAD)])
+      .sort((a, b) => a[0] - b[0]);
+    if (!gaps.length) continue;
+    const parts = [];
+    let from = y;
+    for (const [g0, g1] of gaps) {
+      if (g0 > from) parts.push([from, g0]);
+      from = Math.max(from, g1);
+    }
+    if (y + h > from) parts.push([from, y + h]);
+    rect.setAttribute("display", "none");
+    rect.setAttribute(HIDDEN, "cut");
+    for (const [a, b] of parts) {
+      if (b - a < 0.5) continue;
+      const piece = rect.cloneNode(false);
+      piece.removeAttribute("display");
+      piece.removeAttribute(HIDDEN);
+      piece.setAttribute("y", String(a));
+      piece.setAttribute("height", String(b - a));
+      piece.classList.add(CUT);
+      rect.after(piece);
+    }
+  }
+}

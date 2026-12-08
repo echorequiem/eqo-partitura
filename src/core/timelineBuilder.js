@@ -7,7 +7,7 @@
 //           they are collected separately (outsideParts, SPAN/POINT selectors). Class names are OSMD 2.3.1's.
 
 import { drawWordLines } from "./tempoWords.js";
-import { drawNoteSymbols, clearSymbols, relabelOctave22, marksFx, SYM_CLASS } from "./symbols.js";
+import { drawNoteSymbols, clearSymbols, relabelOctave22, marksFx, cutBarlines, SYM_CLASS } from "./symbols.js";
 import { dynamicLevel } from "./glowFx.js";
 
 const PAD = 1.5; // padding around highlight boxes (CSS px)
@@ -116,6 +116,30 @@ function rectOf(el, svgRect) {
   const r = el.getBoundingClientRect();
   if (!r.width && !r.height) return null;
   return { x: r.left - svgRect.left, y: r.top - svgRect.top, w: r.width, h: r.height };
+}
+
+/**
+ * Every onset of the score in written order: [{ beat, voiceEntries }] (quarter beats), or null when the sheet
+ * can't be read that way (the cursor is used then).
+ */
+function writtenEntries(osmd) {
+  try {
+    const out = [];
+    for (const m of (osmd.Sheet && osmd.Sheet.SourceMeasures) || []) {
+      const ts = m.AbsoluteTimestamp;
+      if (!ts || typeof ts.RealValue !== "number") return null;
+      for (const c of m.VerticalSourceStaffEntryContainers || []) {
+        if (!c || !c.Timestamp || typeof c.Timestamp.RealValue !== "number") continue;
+        const voiceEntries = [];
+        for (const se of c.StaffEntries || []) if (se) for (const ve of se.VoiceEntries || []) voiceEntries.push(ve);
+        if (voiceEntries.length) out.push({ beat: (ts.RealValue + c.Timestamp.RealValue) * 4, voiceEntries });
+      }
+    }
+    out.sort((a, b) => a.beat - b.beat);
+    return out.length ? out : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 function collectStep(osmd, voices, svgRect, ctx) {
@@ -780,26 +804,32 @@ export function buildTimeline(osmd, containerEl, { crossSlurs = null, symbols = 
   let lastBeat = -Infinity;
   let guard = 0;
 
-  while (!it.EndReached && guard++ < 500000) {
-    const beat = readBeat(it);
+  const visit = (beat, voiceEntries) => {
     // repeats rewind the timestamp: the strip is taken once, as written
-    const isRepeatPass = beat !== null && beat <= lastBeat + 1e-9;
-
-    if (!isRepeatPass) {
-      if (beat !== null) {
-        for (const ve of it.CurrentVoiceEntries || []) {
-          for (const note of ve.Notes || []) collector.addNote(note, beat); // notes AND rests
-        }
+    if (beat !== null && beat <= lastBeat + 1e-9) return;
+    if (beat !== null) {
+      for (const ve of voiceEntries || []) {
+        for (const note of ve.Notes || []) collector.addNote(note, beat); // notes AND rests
       }
-      const info = collectStep(osmd, it.CurrentVoiceEntries, svgRect, ctx);
-      if (info && info.restOnly) {
-        if (raw.length) raw[raw.length - 1].restFermataBeats += info.restFermataBeats;
-      } else if (info) {
-        raw.push({ ...info, beat, restFermataBeats: 0 });
-      }
-      if (beat !== null) lastBeat = beat;
     }
-    it.moveToNext();
+    const info = collectStep(osmd, voiceEntries, svgRect, ctx);
+    if (info && info.restOnly) {
+      if (raw.length) raw[raw.length - 1].restFermataBeats += info.restFermataBeats;
+    } else if (info) {
+      raw.push({ ...info, beat, restFermataBeats: 0 });
+    }
+    if (beat !== null) lastBeat = beat;
+  };
+  // CRITICAL: the score is read as written, measure by measure. The cursor plays the form (repeats, D.C. al
+  // Fine …): after a D.C. al Fine it stops at Fine and the bars written after the jump never got a step.
+  const written = writtenEntries(osmd);
+  if (written) {
+    for (const e of written) visit(e.beat, e.voiceEntries);
+  } else {
+    while (!it.EndReached && guard++ < 500000) {
+      visit(readBeat(it), it.CurrentVoiceEntries);
+      it.moveToNext();
+    }
   }
 
   resetCursor(cursor);
@@ -856,6 +886,7 @@ export function buildTimeline(osmd, containerEl, { crossSlurs = null, symbols = 
     for (const [info, set] of kinds) if (info.group) byGroup.set(info.group, new Set([...(byGroup.get(info.group) || []), ...set]));
     collector.splitMarks((info) => (info.group && byGroup.get(info.group)) || kinds.get(info));
     try { drawWordLines(containerEl, steps, tempoWords); } catch (err) { console.warn("[word lines]", err && err.message); } // "rall. - - -", "rit. ——"
+    try { cutBarlines(svg); } catch (err) { console.warn("[barlines]", err && err.message); } // text between the staves stays readable
     collector.resolveSpans();
     collector.drawCrossSlurs(svg, crossSlurs);
     collector.resolveExpressions(svg, steps);
