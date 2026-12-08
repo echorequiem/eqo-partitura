@@ -144,6 +144,8 @@ export default {
   colorPairs: "Duos suggérés",
   tabTempoMap: "Carte des tempos",
   fingerings: "Doigtés",
+  playRepeats: "Jouer les reprises",
+  playRepeatsHint: "Les reprises, les cases (1. / 2.) et D.C. / D.S. sont jouées dans l'ordre : la caméra glisse jusqu'au début de la reprise. Désactivé : chaque mesure une fois, comme écrit.",
   tempoListBtn: "☰ Liste",
   tlTitle: "Liste des tempos",
   tlStart: "Début",

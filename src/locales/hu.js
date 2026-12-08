@@ -144,6 +144,8 @@ export default {
   colorPairs: "Javasolt párok",
   tabTempoMap: "Tempótérkép",
   fingerings: "Ujjrendek",
+  playRepeats: "Ismétlések lejátszása",
+  playRepeatsHint: "Az ismétlések, a volták (1. / 2.) és a D.C. / D.S. játszási sorrendben szólnak: a kamera visszasiklik az ismétlés elejére. Kikapcsolva: minden ütem egyszer, ahogy le van írva.",
   tempoListBtn: "☰ Lista",
   tlTitle: "Tempólista",
   tlStart: "Kezdet",

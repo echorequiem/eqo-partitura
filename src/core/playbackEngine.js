@@ -6,6 +6,9 @@ export { trillRate, trillLevel, flowStops };
 /** MuseScore 4 default for a normal fermata: ×2.0 (short 1.5, long 3.0, very long 4.0). */
 export const DEFAULT_FERMATA_STRETCH = 2.0;
 
+/** Seconds the camera takes to glide to where the music jumps (repeats played, form.js). */
+const JUMP_GLIDE = 0.4;
+
 // =================================================================================================
 // Animated glows: each kind of symbol has its own (glowFx.js), the same in the preview (here) and the video.
 // =================================================================================================
@@ -262,8 +265,11 @@ export class PlaybackEngine {
     if (this.tempoWords) {
       resetBeats = [...this.tempoWords.resets];
       for (const d of this.tempoDiamonds) {
-        const s = this.steps.find((st) => st.x >= d.xPx);
-        if (s) resetBeats.push(s.beat);
+        // every time the music passes the diamond (repeats played: once per pass)
+        this.steps.forEach((st, i) => {
+          const prev = this.steps[i - 1];
+          if (st.x >= d.xPx && (!prev || prev.x < d.xPx || prev.jump)) resetBeats.push(st.beat);
+        });
       }
       resetBeats.sort((a, b) => a - b);
     }
@@ -401,7 +407,16 @@ export class PlaybackEngine {
     if (next) {
       const span = cur.endTime - cur.startTime;
       const p = span > 0 ? Math.max(0, Math.min(1, (t - cur.startTime) / span)) : 1;
-      x = cur.x + (next.x - cur.x) * p;
+      if (cur.jump) {
+        // the music jumps (a repeat, an ending skipped, D.C. / D.S. / Coda): the camera stays on the last note,
+        // then glides to where the music goes on in the last moment of it (eased)
+        const g = Math.min(JUMP_GLIDE, span * 0.45);
+        const q = g > 0 ? Math.max(0, Math.min(1, (t - (cur.endTime - g)) / g)) : 1;
+        const e = q * q * (3 - 2 * q);
+        x = cur.x + (next.x - cur.x) * e;
+      } else {
+        x = cur.x + (next.x - cur.x) * p;
+      }
     }
     return { x, index: lo, step: cur, active: true };
   }
@@ -419,21 +434,29 @@ export class PlaybackEngine {
     return lo;
   }
 
-  /** Inverse of getStateAtTime: time at strip position x. */
-  getTimeAtX(x) {
+  /**
+   * Inverse of getStateAtTime: time at strip position x. With repeats played a bar comes more than once: the
+   * time nearest to `near` (default: now) is taken.
+   */
+  getTimeAtX(x, near = this.getTime()) {
     const steps = this.timedSteps;
     const n = steps.length;
     if (n === 0) return 0;
     if (x <= steps[0].x) return 0;
+    let best = null;
     for (let i = 0; i < n - 1; i++) {
       const a = steps[i];
       const b = steps[i + 1];
-      if (x < b.x) {
-        const p = b.x > a.x ? (x - a.x) / (b.x - a.x) : 0;
-        return a.startTime + (a.endTime - a.startTime) * Math.max(0, Math.min(1, p));
-      }
+      if (a.jump || !(x >= a.x && x < b.x)) continue;
+      const p = b.x > a.x ? (x - a.x) / (b.x - a.x) : 0;
+      const t = a.startTime + (a.endTime - a.startTime) * Math.max(0, Math.min(1, p));
+      if (best === null || Math.abs(t - near) < Math.abs(best - near)) best = t;
     }
-    return steps[n - 1].startTime;
+    if (best !== null) return best;
+    // right of a segment's last note (or of the very last one)
+    let last = null;
+    for (const st of steps) if (st.x <= x && (last === null || Math.abs(st.startTime - near) < Math.abs(last.startTime - near))) last = st;
+    return last ? last.startTime : steps[n - 1].startTime;
   }
 
   /** Start time of the previous / next note (arrow keys). */

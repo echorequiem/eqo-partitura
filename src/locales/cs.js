@@ -144,6 +144,8 @@ export default {
   colorPairs: "Navržené dvojice",
   tabTempoMap: "Tempová mapa",
   fingerings: "Prstoklady",
+  playRepeats: "Hrát repetice",
+  playRepeatsHint: "Repetice, prima/sekunda volta (1. / 2.) a D.C. / D.S. se hrají v pořadí hraní: kamera se vrátí na začátek repetice. Vypnuto: každý takt jednou, jak je napsán.",
   tempoListBtn: "☰ Seznam",
   tlTitle: "Seznam temp",
   tlStart: "Začátek",

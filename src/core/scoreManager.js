@@ -2,6 +2,7 @@ import * as OSMDModule from "opensheetmusicdisplay";
 import { SCORE_FONT, ensureScoreFont } from "./scoreFont.js";
 import { readMusicXmlText, parseTempoWords, joinTempoMarks, prepareSlurs } from "./tempoWords.js";
 import { prepareSymbols, drawMusicText } from "./symbols.js";
+import { parseForm } from "./form.js";
 
 const OpenSheetMusicDisplay =
   OSMDModule.OpenSheetMusicDisplay ||
@@ -64,6 +65,7 @@ export class ScoreManager {
     this.fingerings = true;
     this.tempoWords = { ramps: [], resets: [], tempos: [], lines: [], marks: [] };
     this.symbols = { marks: [], keyShifts: [], octave22: [] }; // symbols.js
+    this.form = null; // repeats, voltas, D.C. / D.S. in played order (form.js); null: played as written
     this._applyRules();
     this.currentZoom = 0.7;
   }
@@ -137,6 +139,12 @@ export class ScoreManager {
       if (xmlText) this.tempoWords = parseTempoWords(xmlText);
     } catch (err) {
       console.warn("[tempo words] not read:", err && err.message);
+    }
+    this.form = null;
+    try {
+      if (xmlText) this.form = parseForm(xmlText);
+    } catch (err) {
+      console.warn("[form] not read:", err && err.message);
     }
 
     try {

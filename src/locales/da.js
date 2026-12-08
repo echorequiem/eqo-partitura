@@ -144,6 +144,8 @@ export default {
   colorPairs: "Foreslåede par",
   tabTempoMap: "Tempokort",
   fingerings: "Fingersætning",
+  playRepeats: "Spil gentagelser",
+  playRepeatsHint: "Gentagelser, 1./2. huse og D.C. / D.S. spilles i den rækkefølge, de spilles i: kameraet glider tilbage til gentagelsens start. Slået fra: hver takt én gang, som skrevet.",
   tempoListBtn: "☰ Liste",
   tlTitle: "Tempoliste",
   tlStart: "Start",

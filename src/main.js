@@ -2,6 +2,7 @@ import "./styles/fonts.js";
 import "./styles/diapason.css"; // shared Echo design language (Echo Masterworks), used unchanged
 import "./styles/style.css";
 import { buildTimeline } from "./core/timelineBuilder.js";
+import { unrollTimeline, unrollTempoWords } from "./core/form.js";
 import { PlaybackEngine, DEFAULT_FERMATA_STRETCH } from "./core/playbackEngine.js";
 import { InlineColorPicker, normalizeHex } from "./ui/colorPicker.js";
 import { AmbientFxOverlay, drawAmbientFx, DEFAULT_FX_INTENSITY } from "./core/ambientFx.js";
@@ -210,6 +211,7 @@ const appState = {
   showPlayhead: true,
   keyboard: false, // piano keyboard along the bottom of the video (core/keyboardOverlay.js)
   fingerings: true, // fingerings written in the score (switch on page 3 · View)
+  playRepeats: true, // repeats, voltas, D.C. / D.S. played (core/form.js); off: every bar once, as written
   info: { ...DEFAULT_INFO }, // live tempo / notes played in a corner of the video (core/infoOverlay.js)
   leadIn: true, // video only: notes settle in before the music (LEAD_IN_SECONDS) and are wiped away after it
   tempoDiamonds: [], // { id, xPx, ratio, bpm }; ratio = xPx / svg width (zoom-independent)
@@ -1876,7 +1878,10 @@ function rebuildTimeline() {
   if (!scoreManager) return; // no score yet
   measureLayout(); // while the page is visible
   // (also draws the symbols OSMD leaves out and the "rall. - - - -" lines)
-  const steps = buildTimeline(scoreManager.osmd, osmdContainer, { crossSlurs: scoreManager.crossSlurs, symbols: scoreManager.symbols, tempoWords: scoreManager.tempoWords });
+  const written = buildTimeline(scoreManager.osmd, osmdContainer, { crossSlurs: scoreManager.crossSlurs, symbols: scoreManager.symbols, tempoWords: scoreManager.tempoWords });
+  // repeats played: the same strip, the bars in the order they are played (the camera glides back at a repeat)
+  const steps = repeatsPlayed() ? unrollTimeline(written, scoreManager.form) : written;
+  repeatsRow.hidden = !(scoreManager.form);
   syncDiamondPositions();
   engine.setBpm(bpmInput.value);
   engine.setDiamonds(appState.tempoDiamonds);
@@ -1898,7 +1903,7 @@ function applyScoreTempo() {
   if (svgW) {
     info.changes.forEach((ch, i) => {
       if (ch.beat <= 0) return;
-      const step = steps.find((s) => s.beat >= ch.beat - 1e-6);
+      const step = steps.find((s) => (s.wbeat ?? s.beat) >= ch.beat - 1e-6); // written beats
       if (!step) return;
       const xPx = Math.max(0, step.x - 1); // this step and later use the new tempo
       diamonds.push({ id: Date.now() + i, xPx, ratio: xPx / svgW, bpm: round2(ch.bpm) });
@@ -1917,7 +1922,7 @@ async function ensureScoreLoaded() {
     await (await getScoreManager()).loadFromFile(appState.musicFile, Number(zoomRange.value), { fingerings: appState.fingerings });
     await nextFrame();
     rebuildTimeline();
-    engine.setTempoWords(scoreManager.tempoWords); // rit. / rall. / accel. / a tempo written in the score
+    engine.setTempoWords(playedTempoWords()); // rit. / rall. / accel. / a tempo written in the score
     if (!engine.timedSteps.length) throw new Error(tr("renderNoNotes"));
     if (appState.applyScoreTempo) {
       appState.applyScoreTempo = false;
@@ -2173,6 +2178,33 @@ function setFingerings(on) {
   zoomTimer = setTimeout(applyZoom, 30); // the same re-layout as a note size change
 }
 fingeringToggle.addEventListener("change", (e) => setFingerings(e.target.checked));
+
+// ---- Repeats (on / off): the bars in played order — repeats, voltas, D.C. / D.S. (core/form.js) ----
+const repeatsToggle = $("repeats-toggle");
+const repeatsRow = $("repeats-row");
+function repeatsPlayed() {
+  return !!(appState.playRepeats && scoreManager && scoreManager.form);
+}
+/** rit. / accel. / a tempo / fermatas at the beats they are played at. */
+function playedTempoWords() {
+  const tw = scoreManager ? scoreManager.tempoWords : null;
+  return repeatsPlayed() ? unrollTempoWords(tw, scoreManager.form) : tw;
+}
+function setPlayRepeats(on) {
+  on = !!on;
+  const changed = appState.playRepeats !== on;
+  appState.playRepeats = on;
+  repeatsToggle.checked = on;
+  if (!changed || !scoreManager || !appState.isScoreLoaded) return;
+  // a recording's sync points are beats of the old order: they no longer fit
+  clearSync();
+  const t = engine.getTime();
+  rebuildTimeline();
+  engine.setTempoWords(playedTempoWords());
+  engine.seek(Math.min(t, engine.totalDuration), { silent: true });
+  drawTempoCurve();
+}
+repeatsToggle.addEventListener("change", (e) => setPlayRepeats(e.target.checked));
 
 // ---- Page 3 settings: one category at a time (remembered) ----
 const P3_TAB_KEY = "eqo.settingsTab";
@@ -2497,7 +2529,7 @@ function refreshTempoListTimes() {
     const st = tempoRowStep(r.d);
     if (!r.d) r.place.textContent = tr("tlStart");
     else {
-      const n = st ? measureAtBeat(table, st.beat) : null;
+      const n = st ? measureAtBeat(table, st.wbeat ?? st.beat) : null;
       r.place.textContent = n === null ? "—" : tr("tlMeasure", { n });
     }
     r.time.textContent = st ? formatClock(st.startTime) : "";
@@ -3088,6 +3120,8 @@ restartBtn.addEventListener("click", () => {
   appState.lastOutputPath = null;
   engine.setSteps([]);
   engine.setTempoWords(null);
+  setPlayRepeats(true);
+  repeatsRow.hidden = true;
   engine.setDiamonds([]);
   renderAllDiamonds();
   clearBackground();
@@ -3170,6 +3204,7 @@ function collectSettings() {
     info: { ...appState.info },
     keyboard: appState.keyboard,
     fingerings: appState.fingerings,
+    playRepeats: appState.playRepeats,
     diamonds: appState.tempoDiamonds.map((d) => ({ id: d.id, ratio: d.ratio, bpm: d.bpm })),
     sync: appState.sync ? appState.sync.map((a) => ({ beat: a.beat, time: Math.round(a.time * 10000) / 10000 })) : null,
     syncPrevOffset: appState.sync ? appState.syncPrevOffset : null,
@@ -3227,6 +3262,7 @@ function applySettings(s, { keepCards = false } = {}) {
   setInfo(normalizeInfo(s.info));
   setKeyboard(!!s.keyboard);
   setFingerings(s.fingerings !== false); // older projects: as written
+  setPlayRepeats(s.playRepeats === true); // older projects (before 1.1.2): every bar once, as they were timed
   if (s.bg) {
     Object.assign(appState.bgSettings, {
       scale: s.bg.scale ?? 100,

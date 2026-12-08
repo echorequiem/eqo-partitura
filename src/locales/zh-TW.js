@@ -144,6 +144,8 @@ export default {
   colorPairs: "推薦雙色",
   tabTempoMap: "速度圖",
   fingerings: "指法",
+  playRepeats: "演奏反覆",
+  playRepeatsHint: "反覆記號、第一／第二結尾（1. / 2.）與 D.C. / D.S. 依演奏順序播放：鏡頭滑回反覆的開頭。關閉：每個小節依譜面各一次。",
   tempoListBtn: "☰ 清單",
   tlTitle: "速度清單",
   tlStart: "開頭",

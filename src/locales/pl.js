@@ -144,6 +144,8 @@ export default {
   colorPairs: "Proponowane pary",
   tabTempoMap: "Mapa tempa",
   fingerings: "Palcowanie",
+  playRepeats: "Graj powtórzenia",
+  playRepeatsHint: "Powtórzenia, volty (1. / 2.) i D.C. / D.S. są grane w kolejności wykonania: kamera płynnie wraca na początek powtórzenia. Wyłączone: każdy takt raz, tak jak zapisano.",
   tempoListBtn: "☰ Lista",
   tlTitle: "Lista temp",
   tlStart: "Początek",

@@ -144,6 +144,8 @@ export default {
   colorPairs: "Föreslagna par",
   tabTempoMap: "Tempokarta",
   fingerings: "Fingersättningar",
+  playRepeats: "Spela repriser",
+  playRepeatsHint: "Repriser, volter (1. / 2.) och D.C. / D.S. spelas i spelordning: kameran glider tillbaka till reprisens början. Av: varje takt en gång, som den är skriven.",
   tempoListBtn: "☰ Lista",
   tlTitle: "Tempolista",
   tlStart: "Start",

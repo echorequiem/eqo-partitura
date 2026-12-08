@@ -466,6 +466,8 @@
               <div class="p3-pane" data-pane="timing">
                 <label class="slider-row"><span><span data-i18n="fermataStretch"></span><b class="d-mono d-accent">×<span id="fermata-val">2.00</span></b></span>
                   <input type="range" class="d-range" id="fermata-range" min="1" max="6" step="0.05" value="2" /></label>
+                <!-- shown when the score has repeats, voltas, D.C. / D.S. (core/form.js) -->
+                <label class="row" id="repeats-row" hidden><span data-i18n="playRepeats" data-i18n-title="playRepeatsHint"></span><input type="checkbox" class="d-toggle" id="repeats-toggle" checked /></label>
                 <div class="tap-row">
                   <button id="tap-btn" class="d-btn is-sm tap-btn" data-i18n-title="tapHint"><span data-i18n="tapTempo"></span> <kbd>T</kbd></button>
                   <b id="tap-bpm" class="d-mono d-accent tap-bpm">♩ —</b>

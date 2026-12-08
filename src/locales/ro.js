@@ -144,6 +144,8 @@ export default {
   colorPairs: "Perechi sugerate",
   tabTempoMap: "Harta tempoului",
   fingerings: "Digitații",
+  playRepeats: "Cântă repetițiile",
+  playRepeatsHint: "Repetițiile, voltele (1. / 2.) și D.C. / D.S. se cântă în ordinea interpretării: camera alunecă înapoi la începutul repetiției. Oprit: fiecare măsură o dată, așa cum e scrisă.",
   tempoListBtn: "☰ Listă",
   tlTitle: "Lista tempourilor",
   tlStart: "Început",

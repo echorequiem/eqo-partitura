@@ -144,6 +144,8 @@ export default {
   colorPairs: "Parejas sugeridas",
   tabTempoMap: "Mapa de tempo",
   fingerings: "Digitaciones",
+  playRepeats: "Tocar repeticiones",
+  playRepeatsHint: "Las repeticiones, las casillas (1. / 2.) y D.C. / D.S. se tocan en orden: la cámara se desliza al inicio de la repetición. Desactivado: cada compás una vez, como está escrito.",
   tempoListBtn: "☰ Lista",
   tlTitle: "Lista de tempos",
   tlStart: "Inicio",

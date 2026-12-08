@@ -144,6 +144,8 @@ export default {
   colorPairs: "Coppie suggerite",
   tabTempoMap: "Mappa del tempo",
   fingerings: "Diteggiature",
+  playRepeats: "Esegui i ritornelli",
+  playRepeatsHint: "Ritornelli, volte (1. / 2.) e D.C. / D.S. vengono eseguiti nell'ordine: la telecamera scivola all'inizio del ritornello. Disattivato: ogni battuta una volta, come scritto.",
   tempoListBtn: "☰ Elenco",
   tlTitle: "Elenco dei tempi",
   tlStart: "Inizio",

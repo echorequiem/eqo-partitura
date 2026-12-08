@@ -13,7 +13,7 @@ import { dynamicLevel } from "./glowFx.js";
 const PAD = 1.5; // padding around highlight boxes (CSS px)
 
 // expression marks drawn on the staff line, independent of the notes (OSMD 2.3.1 class names)
-const SPAN_SELECTOR = ".vf-pedalmarking, .osmd-wedge, .vf-vibratobracket, .vf-textbracket"; // cover a range
+const SPAN_SELECTOR = ".vf-pedalmarking, .osmd-wedge, .vf-vibratobracket, .vf-textbracket, .vf-volta"; // cover a range
 const POINT_SELECTOR = ".osmd-dynamic"; // tek bir notaya aittir (p, f, sfz…)
 // text of the score that belongs to a spot (lit from there): tempo marks, words, metronome marks, rehearsal marks,
 // segno / coda / D.C. / Fine … (glowFx: tempo marks and words glint, the signposts of the form shine like a beacon)
@@ -742,6 +742,16 @@ class ItemCollector {
       const n0 = this.items.length;
       this._spanItem([el], best.beat, stepEnd(best), slotForY(r.y + r.h / 2), "expr", "impact");
       if (this.items.length > n0) this.items[n0].level = dynamicLevel(el.textContent);
+    });
+
+    // repeat barlines (and other drawn barlines with dots / thick lines): they flash on the last note before them,
+    // each time the music gets there (repeats played: before it goes back)
+    svg.querySelectorAll("g.vf-stavebarline").forEach((el) => {
+      const r = rectOf(el, this.svgRect);
+      if (!r) return;
+      let best = null;
+      for (const s of steps) if (s.x < r.x) best = s; else break;
+      if (best) this._spanItem([el], best.beat, stepEnd(best), slotForY(r.y + r.h / 2), "expr", "punch");
     });
 
     // texts at a spot: from the note under their left edge, at least TEXT_MIN_BEATS long

@@ -144,6 +144,8 @@ export default {
   colorPairs: "Ehdotetut parit",
   tabTempoMap: "Tempokartta",
   fingerings: "Sormitukset",
+  playRepeats: "Soita toistot",
+  playRepeatsHint: "Toistot, maalit (1. / 2.) ja D.C. / D.S. soitetaan soittojärjestyksessä: kamera liukuu takaisin toiston alkuun. Pois: jokainen tahti kerran, kuten kirjoitettu.",
   tempoListBtn: "☰ Luettelo",
   tlTitle: "Tempoluettelo",
   tlStart: "Alku",

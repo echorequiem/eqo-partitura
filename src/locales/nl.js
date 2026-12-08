@@ -144,6 +144,8 @@ export default {
   colorPairs: "Voorgestelde paren",
   tabTempoMap: "Tempokaart",
   fingerings: "Vingerzettingen",
+  playRepeats: "Herhalingen spelen",
+  playRepeatsHint: "Herhalingen, volta's (1. / 2.) en D.C. / D.S. worden in speelvolgorde gespeeld: de camera glijdt terug naar het begin van de herhaling. Uit: elke maat één keer, zoals geschreven.",
   tempoListBtn: "☰ Lijst",
   tlTitle: "Tempolijst",
   tlStart: "Begin",
