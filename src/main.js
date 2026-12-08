@@ -523,7 +523,7 @@ function systemLanguage() {
     const tag = String(raw).toLowerCase();
     if (/^zh-(tw|hk|mo|hant)/.test(tag)) return "zh-TW";
     const base = tag.split("-")[0];
-    const code = base === "no" || base === "nn" ? "nb" : base === "iw" ? "he" : base === "in" ? "id" : base;
+    const code = base === "no" || base === "nn" ? "nb" : base === "iw" ? "he" : base === "in" ? "id" : base === "sh" || base === "bs" ? "hr" : base;
     if (has(code)) return code;
   }
   return null;

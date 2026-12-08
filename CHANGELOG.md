@@ -25,6 +25,8 @@ All notable changes to this project are documented here. The format follows
   repeats) turns it off.
 - **Type a slider's value:** a click on the value of a slider (note size, fermatas, scale, opacity, volume…)
   opens a small field; Enter sets the exact value.
+- **37 languages:** Slovak, Croatian, Slovenian, Bulgarian, Lithuanian and Latvian join the language menu. On
+  first start a Serbo-Croatian or Bosnian system language opens the app in Croatian.
 
 ### Fixed
 - **rit. / 8va / pedal lines vanished while they glowed** (a straight line has no height, and the glow was laid
