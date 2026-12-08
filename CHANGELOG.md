@@ -35,6 +35,10 @@ All notable changes to this project are documented here. The format follows
   dark theme and the video painted it white.
 - **Beams of 64th / 32nd notes after an 8th** (Mariage d'Amour) were broken into stubs that looked like dotted
   notes; they are drawn whole, as in MuseScore.
+- **The first pedal mark was black in the video (dark theme):** the video took its picture of the score while the
+  preview was lighting that pedal at 0:00; the preview's glow paint is no longer in that picture.
+- **Export page:** the "New project" button (it left the app in a broken state) is gone; Back sits left of Save,
+  as on the other pages.
 - **Tempo marks with brackets** ("Moderato (♩ = 80)") lost their brackets; the words and the metronome mark of
   one tempo mark ("Più lento (♩ = 60)") now light up at the same moment.
 - **Text between the piano staves** (dynamics, words) no longer sits on the barline that joins the two staves:

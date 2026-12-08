@@ -164,6 +164,23 @@ function seekVideo(video, time) {
 /** Highlight layers (rect.layer values from timelineBuilder). */
 export const HIGHLIGHT_LAYERS = ["notes", "beam", "expr"];
 
+/**
+ * A copy of the score without what the preview's playback put on it at that moment (the lit notes, the inline
+ * glows and the moving fills): a pedal lit at 0:00 kept its white-based fill in the video's picture of the score,
+ * which the dark theme then turned black.
+ */
+function withoutPreviewFx(clone) {
+  for (const el of clone.querySelectorAll(".note-active, .glow-b")) el.classList.remove("note-active", "glow-b");
+  for (const el of clone.querySelectorAll("[style]")) {
+    for (const prop of ["fill", "stroke"]) if (/echo-flow/.test(el.style.getPropertyValue(prop))) el.style.removeProperty(prop);
+    if (/drop-shadow|brightness/.test(el.style.filter || "")) el.style.removeProperty("filter");
+    if (el.style.opacity !== "" && !el.closest("defs")) el.style.removeProperty("opacity");
+    if (!el.getAttribute("style")) el.removeAttribute("style");
+  }
+  for (const d of clone.querySelectorAll("defs.echo-fx")) d.remove();
+  return clone;
+}
+
 export class ScoreRaster {
   /**
    * @param opts.markGroups { notes, beam, expr }: elements of each highlight layer.
@@ -204,7 +221,7 @@ export class ScoreRaster {
     }
     let text;
     try {
-      const clone = svgEl.cloneNode(true);
+      const clone = withoutPreviewFx(svgEl.cloneNode(true));
       clone.setAttribute("width", String(this.svgW));
       clone.setAttribute("height", String(this.svgH));
       clone.removeAttribute("style");
@@ -1392,7 +1409,7 @@ export class RenderEngine {
     const isDark = this.appState.animTheme === "dark";
 
     if (format === "svg") {
-      const clone = svgEl.cloneNode(true);
+      const clone = withoutPreviewFx(svgEl.cloneNode(true));
       clone.setAttribute("width", String(layout.svgW));
       clone.setAttribute("height", String(layout.svgH));
       if (isDark) clone.style.filter = "invert(1) hue-rotate(180deg)";

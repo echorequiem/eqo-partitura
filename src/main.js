@@ -181,7 +181,6 @@ const renderPct = $("render-pct");
 const renderSpinner = createRenderSpinner({ canvas: $("render-loader"), area: renderActionArea, pctEl: renderPct });
 const renderEta = $("render-eta");
 const successDesc = $("success-desc");
-const restartBtn = $("restart-btn");
 
 // =================================================================================================
 // 2) State and engines
@@ -2835,7 +2834,6 @@ function setRenderUi(running) {
   renderPauseBtn.textContent = tr("pauseRender");
   if (running) renderOpenBtn.style.display = "none";
   backToPage4Btn.disabled = running;
-  restartBtn.disabled = running;
   saveProjectBtn3.disabled = running;
 }
 
@@ -3108,36 +3106,6 @@ finalSeek.addEventListener("change", async () => {
   await finalPlayer.seek((Number(finalSeek.value) / 1000) * finalPlayer.duration);
   finalSeeking = false;
   updateFinalUi();
-});
-
-restartBtn.addEventListener("click", () => {
-  // new project: reset everything
-  engine.stop();
-  appState.musicFile = null;
-  appState.musicFileName = "";
-  appState.isScoreLoaded = false;
-  appState.layout = null;
-  appState.projectId = null;
-  appState.tempoDiamonds = [];
-  appState.lastOutputPath = null;
-  engine.setSteps([]);
-  engine.setTempoWords(null);
-  setPlayRepeats(true);
-  repeatsRow.hidden = true;
-  engine.setDiamonds([]);
-  renderAllDiamonds();
-  clearBackground();
-  clearAudio();
-  clearCards();
-  appState.scoreMeta = { title: "", composer: "" };
-  refreshCardEditor();
-  setStatusKey("readyToRender");
-  renderProgressBar.style.width = "0%";
-  renderOpenBtn.style.display = "none";
-  refreshMusicFileState();
-  refreshSummary();
-  savedSignature = null;
-  goToPage(1);
 });
 
 // =================================================================================================
