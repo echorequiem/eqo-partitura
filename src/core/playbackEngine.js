@@ -629,9 +629,18 @@ export class PlaybackEngine {
       defs.append(grad);
       el._flowGrad = grad;
     }
-    // left → right, or bottom → top (an arpeggio climbs)
-    grad.setAttribute("x1", "0"); grad.setAttribute("x2", flow.vertical ? "0" : "1");
-    grad.setAttribute("y1", flow.vertical ? "1" : "0"); grad.setAttribute("y2", "0");
+    // left → right, or bottom → top (an arpeggio climbs). In the element's own user space: a gradient over the
+    // bounding box (the default) is not drawn at all on a box with no height — a straight rit. / 8va / pedal line
+    // vanished while it was lit.
+    if (!el._flowBox) {
+      let b = null;
+      try { b = el.getBBox(); } catch (_) { /* not rendered */ }
+      el._flowBox = b && (b.width > 0 || b.height > 0) ? { x: b.x, y: b.y, w: b.width, h: b.height } : { x: 0, y: 0, w: 1, h: 1 };
+    }
+    const fb = el._flowBox;
+    grad.setAttribute("gradientUnits", "userSpaceOnUse");
+    grad.setAttribute("x1", String(fb.x)); grad.setAttribute("x2", String(flow.vertical ? fb.x : fb.x + Math.max(fb.w, 1e-3)));
+    grad.setAttribute("y1", String(flow.vertical ? fb.y + Math.max(fb.h, 1e-3) : fb.y)); grad.setAttribute("y2", String(fb.y));
     const g = hexRgb(glow);
     const b = hexRgb(base);
     const crest = mixRgb(g, [255, 255, 255], 0.45);

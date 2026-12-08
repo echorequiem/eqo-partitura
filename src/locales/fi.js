@@ -146,6 +146,7 @@ export default {
   fingerings: "Sormitukset",
   playRepeats: "Soita toistot",
   playRepeatsHint: "Toistot, maalit (1. / 2.) ja D.C. / D.S. soitetaan soittojärjestyksessä: kamera liukuu takaisin toiston alkuun. Pois: jokainen tahti kerran, kuten kirjoitettu.",
+  typeValueHint: "Kirjoita arvo napsauttamalla",
   tempoListBtn: "☰ Luettelo",
   tlTitle: "Tempoluettelo",
   tlStart: "Alku",

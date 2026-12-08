@@ -146,6 +146,7 @@ export default {
   fingerings: "Dedilhados",
   playRepeats: "Tocar repetições",
   playRepeatsHint: "Repetições, casas (1. / 2.) e D.C. / D.S. são tocadas na ordem de execução: a câmara desliza de volta ao início da repetição. Desligado: cada compasso uma vez, como está escrito.",
+  typeValueHint: "Clique para digitar um valor",
   tempoListBtn: "☰ Lista",
   tlTitle: "Lista de andamentos",
   tlStart: "Início",

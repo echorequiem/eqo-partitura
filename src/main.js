@@ -25,6 +25,7 @@ import { createRenderSpinner } from "./ui/renderSpinner.js";
 import { analyzeRecording } from "./core/recordingSync.js";
 import { openSyncReport, reportHasDrift, formatSeconds as formatSyncSeconds } from "./ui/syncReport.js";
 import { checkForUpdates } from "./ui/updateCheck.js";
+import { enableTypedValues } from "./ui/typedValues.js";
 
 // =================================================================================================
 // 1) DOM references (a missing id throws immediately)
@@ -681,6 +682,7 @@ function refreshRangeFills() {
   document.querySelectorAll("input.d-range").forEach(setRangeFill);
 }
 document.addEventListener("input", (e) => { if (e.target.matches && e.target.matches("input.d-range")) setRangeFill(e.target); });
+enableTypedValues(); // a click on a slider's value: type it (ui/typedValues.js)
 
 // ---- Interface sounds (Echo: soft water-drop clicks, made in the browser; can be switched off) ----
 const uiSoundToggle = $("ui-sound-toggle");

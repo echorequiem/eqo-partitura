@@ -351,6 +351,10 @@ label.row { cursor: pointer; }
 .d-range::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.3); }
 
 .num-input { width: 96px; height: 34px; padding: 0 12px; font-variant-numeric: tabular-nums; }
+/* a slider's value: click and type it (ui/typedValues.js) */
+.typed-value-host { cursor: text; border-radius: 4px; padding: 0 3px; text-decoration: underline dotted transparent; text-underline-offset: 3px; transition: text-decoration-color 0.15s; }
+.typed-value-host:hover, .typed-value-host:focus-visible { text-decoration-color: currentColor; outline: none; }
+.typed-value { width: 64px; height: 24px; padding: 0 6px; font: inherit; text-align: right; font-variant-numeric: tabular-nums; }
 .d-input { background: var(--panel-2); }
 .d-input.invalid { box-shadow: inset 0 0 0 1.5px #ff5a52; }
 

@@ -146,6 +146,7 @@ export default {
   fingerings: "Parmak numaraları",
   playRepeats: "Tekrarları çal",
   playRepeatsHint: "Tekrarlar, dolaplar (1. / 2.) ve D.C. / D.S. çalınış sırasıyla çalınır: kamera tekrarın başına kayarak döner. Kapalı: her ölçü bir kez, yazıldığı gibi.",
+  typeValueHint: "Değeri yazmak için tıkla",
   tempoListBtn: "☰ Liste",
   tlTitle: "Tempo listesi",
   tlStart: "Başlangıç",

@@ -61,6 +61,19 @@ export function prepareSymbols(xmlText) {
   const doc = new DOMParser().parseFromString(xmlText, "application/xml");
   if (doc.querySelector("parsererror")) return out;
   let changed = false;
+  // OSMD breaks ALL secondary beams of a note whose 3rd / 4th beam ends while the 1st goes on (8th + 64th 64th
+  // 32nd 16th: the 32nd and the 16th got only stubs, like dotted notes). Only the end of the 2nd beam is a real
+  // break; VexFlow draws the shorter beams from the note values by itself, so those "end"s are dropped.
+  for (const note of doc.querySelectorAll("note")) {
+    const beams = [...note.children].filter((c) => c.tagName === "beam");
+    if (beams.length < 3) continue;
+    const level = (n) => beams.find((b) => (b.getAttribute("number") || "1") === n);
+    const b1 = level("1"), b2 = level("2");
+    if (!b1 || b1.textContent.trim() !== "continue" || !b2 || b2.textContent.trim() === "end") continue;
+    for (const b of beams) {
+      if (Number(b.getAttribute("number")) >= 3 && b.textContent.trim() === "end") { b.remove(); changed = true; }
+    }
+  }
   let staffBase = 0; // staves of the parts before (OSMD numbers the staves of all parts in one row)
   for (const part of doc.querySelectorAll("part")) {
     let staves = 1;

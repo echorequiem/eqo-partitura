@@ -224,6 +224,21 @@ export class ScoreManager {
 
   _joinTempoMarks() {
     try {
+      // VexFlow puts a fully transparent copy of a clef change (fill #12345600) into the other staves to keep the
+      // notes lined up; the dark theme and the video paint every glyph white, so a bass clef showed up in the
+      // treble staff. The space stays, the invisible glyph goes.
+      const svg = this.containerEl.querySelector("svg");
+      if (svg) {
+        for (const el of svg.querySelectorAll("[fill], [stroke]")) {
+          const f = el.getAttribute("fill"), s = el.getAttribute("stroke");
+          const clear = (c) => !c || c === "none" || /^#[0-9a-f]{6}00$/i.test(c) || /^#[0-9a-f]{3}0$/i.test(c);
+          if ((/^#[0-9a-f]{6}00$/i.test(f || "") || /^#[0-9a-f]{3}0$/i.test(f || "")) && clear(s)) el.remove();
+        }
+      }
+    } catch (err) {
+      console.warn("[ghost glyphs]", err && err.message);
+    }
+    try {
       joinTempoMarks(this.containerEl, this.tempoWords && this.tempoWords.marks);
     } catch (err) {
       console.warn("[tempo marks]", err && err.message);

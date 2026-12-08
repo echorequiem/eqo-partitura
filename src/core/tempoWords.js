@@ -187,7 +187,7 @@ export function parseTempoWords(xmlText) {
           for (const c of dt.children) {
             if (c.tagName !== "metronome" || c.getAttribute("print-object") === "no") continue;
             const pm = c.querySelector("per-minute");
-            if (pm && pm.textContent.trim()) parts.push({ kind: "metronome", perMinute: pm.textContent.trim() });
+            if (pm && pm.textContent.trim()) parts.push({ kind: "metronome", perMinute: pm.textContent.trim(), parens: c.getAttribute("parentheses") === "yes" });
           }
         }
         // (a metric modulation "♩ = ♩." has no words of its own: drawn by symbols.drawMusicText)
@@ -384,6 +384,7 @@ function drawNote(doc, note, dot, em) {
  * here, at the height of the highest one (the lowest one for a mark below the staff), with the note drawn in.
  * @param marks parseTempoWords(...).marks
  */
+let markSeq = 0;
 export function joinTempoMarks(containerEl, marks) {
   const svg = containerEl && containerEl.querySelector("svg");
   if (!svg || !marks || !marks.length) return;
@@ -428,11 +429,32 @@ export function joinTempoMarks(containerEl, marks) {
       if (cost < (best ? best.cost : Infinity) && cost < 400) best = { cost, pieces };
     }
     if (!best) continue;
-    const pieces = best.pieces;
+    let pieces = best.pieces;
     pieces.forEach((p) => { if (p.key) used.add(p.key); });
     const first = pieces.find((p) => p.kind === "words").text;
     const fontSize = first.getAttribute("font-size") || "20px";
     const em = parseFloat(fontSize) || 20;
+    // "Moderato (♩ = 80)": the brackets of a metronome mark (parentheses="yes"), which VexFlow leaves out
+    const bracket = (ch) => {
+      const t = doc.createElementNS(SVG_NS, "text");
+      for (const a of ["font-family", "font-size", "font-weight", "font-style", "fill"]) if (first.hasAttribute(a)) t.setAttribute(a, first.getAttribute(a));
+      t.setAttribute("x", first.getAttribute("x") || "0");
+      t.setAttribute("y", first.getAttribute("y") || "0");
+      t.textContent = ch;
+      first.parentNode.appendChild(t);
+      return { el: t, text: t, kind: "words" };
+    };
+    pieces = pieces.flatMap((p, i) => {
+      const part = p.kind === "metronome" && mark.parts.find((q) => q.kind === "metronome");
+      if (!part || !part.parens) return [p];
+      const before = pieces[i - 1], after = pieces[i + 1];
+      const open = before && before.kind === "words" && /\(\s*$/.test(before.text.textContent);
+      const close = after && after.kind === "words" && /^\s*\)/.test(after.text.textContent);
+      return [...(open ? [] : [bracket("(")]), p, ...(close ? [] : [bracket(")")])];
+    });
+    // the pieces of one mark glow as one (timelineBuilder)
+    markSeq++;
+    for (const p of pieces) if (p.el) p.el.setAttribute("data-echo-mark", String(markSeq));
     for (const p of pieces) {
       // the music-font character is drawn as a note instead (the text font has none)
       if (p.kind === "words" && stripMusicChars(p.text.textContent) !== p.text.textContent) p.text.textContent = stripMusicChars(p.text.textContent).replace(/\s+$/, "");
@@ -512,12 +534,27 @@ export function drawWordLines(containerEl, steps, tempoWords) {
     if (s) return s.x - 4;
     return steps[steps.length - 1].x + 24;
   };
+  // barlines and clef / key / time changes (svg-relative CSS px): a line that stops at the end of a bar ends
+  // before them, as in MuseScore — not at the first note of the next bar (it ran into "Tempo I")
+  const breaks = [...svg.querySelectorAll("g.vf-stavebarline, g.vf-clef, g.vf-keysignature, g.vf-timesignature")]
+    .map((b) => b.getBoundingClientRect())
+    .filter((r) => r.width > 0 || r.height > 0)
+    .map((r) => r.left - svgRect.left);
+  const xEndAtBeat = (beat) => {
+    const i = steps.findIndex((st) => st.beat >= beat - 1e-6);
+    const prev = i > 0 ? steps[i - 1] : i < 0 ? steps[steps.length - 1] : null;
+    const to = i >= 0 ? steps[i].x - 4 : prev ? prev.x + 24 : 0;
+    if (!prev) return to;
+    let edge = to;
+    for (const bx of breaks) if (bx > prev.x + 2 && bx < edge) edge = bx;
+    return edge < to ? edge - 6 : to;
+  };
   // staves (svg-relative CSS px), top to bottom, for lines without a word
   const staves = [...svg.querySelectorAll("g.vf-stave")].map((s) => s.getBoundingClientRect()).filter((r) => r.height > 0);
   const used = new Set();
   for (const line of lines) {
     const x0Target = xAtBeat(line.startBeat);
-    const endPx = xAtBeat(line.endBeat);
+    const endPx = xEndAtBeat(line.endBeat);
     let best = null;
     if (line.text) {
       // the word OSMD drew, nearest to where the line starts
@@ -583,9 +620,18 @@ export function drawWordLines(containerEl, steps, tempoWords) {
       best.setAttribute(ORIG_TRANSFORM, orig);
       best.setAttribute("transform", `translate(0 ${-lift * kY}) ${orig}`.trim());
     }
+    // a word in the way at the line's height ("Tempo I" starts a little before its barline): the line stops short of it
+    let stopPx = endPx;
+    for (const t of texts) {
+      if (t === best) continue;
+      const tr = t.getBoundingClientRect();
+      if (!(tr.width > 0) || !(tr.top < lineY + gap && tr.bottom > lineY - gap)) continue;
+      const left = tr.left - svgRect.left;
+      if (left > startPx + 8 && left - 6 < stopPx) stopPx = left - 6;
+    }
     // in the svg's own user units (the line is a child of the svg root)
     const ux0 = startPx * kSvg + (vb ? vb.x : 0);
-    const ux1 = endPx * kSvg + (vb ? vb.x : 0);
+    const ux1 = stopPx * kSvg + (vb ? vb.x : 0);
     const uy = (lineY - svgRect.top) * kSvg + (vb ? vb.y : 0);
     const em = ref.size * kSvg; // the word's height, user units
     const hook = (h, len) => (h === "up" ? -len : h === "down" ? len : 0);

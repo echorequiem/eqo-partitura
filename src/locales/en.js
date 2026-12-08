@@ -146,6 +146,7 @@ export default {
   fingerings: "Fingerings",
   playRepeats: "Play repeats",
   playRepeatsHint: "Repeats, first / second endings (1. / 2.) and D.C. / D.S. are played in order: the camera glides back to where the repeat starts. Off: every bar once, as written.",
+  typeValueHint: "Click to type a value",
   tempoListBtn: "☰ List",
   tlTitle: "Tempo list",
   tlStart: "Start",

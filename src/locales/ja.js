@@ -146,6 +146,7 @@ export default {
   fingerings: "運指番号",
   playRepeats: "リピートを演奏",
   playRepeatsHint: "リピート、1番・2番括弧（1. / 2.）、D.C. / D.S. を演奏順に再生します。カメラはリピートの始まりへ滑らかに戻ります。オフ：各小節を書かれたとおり1回ずつ。",
+  typeValueHint: "クリックして値を入力",
   tempoListBtn: "☰ 一覧",
   tlTitle: "テンポ一覧",
   tlStart: "冒頭",

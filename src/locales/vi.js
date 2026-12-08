@@ -146,6 +146,7 @@ export default {
   fingerings: "Ngón bấm",
   playRepeats: "Chơi phần nhắc lại",
   playRepeatsHint: "Dấu nhắc lại, khung kết 1 / 2 (1. / 2.) và D.C. / D.S. được chơi theo thứ tự biểu diễn: máy quay lướt về đầu đoạn nhắc lại. Tắt: mỗi ô nhịp một lần, như được viết.",
+  typeValueHint: "Nhấp để nhập giá trị",
   tempoListBtn: "☰ Danh sách",
   tlTitle: "Danh sách nhịp độ",
   tlStart: "Đầu",

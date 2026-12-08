@@ -146,6 +146,7 @@ export default {
   fingerings: "Digitaciones",
   playRepeats: "Tocar repeticiones",
   playRepeatsHint: "Las repeticiones, las casillas (1. / 2.) y D.C. / D.S. se tocan en orden: la cámara se desliza al inicio de la repetición. Desactivado: cada compás una vez, como está escrito.",
+  typeValueHint: "Haz clic para escribir un valor",
   tempoListBtn: "☰ Lista",
   tlTitle: "Lista de tempos",
   tlStart: "Inicio",

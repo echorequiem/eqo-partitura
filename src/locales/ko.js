@@ -146,6 +146,7 @@ export default {
   fingerings: "운지법",
   playRepeats: "도돌이표 연주",
   playRepeatsHint: "도돌이표, 1·2번 괄호(1. / 2.), D.C. / D.S.를 연주 순서대로 재생합니다. 카메라가 반복 시작 지점으로 미끄러지듯 돌아갑니다. 끄면: 모든 마디를 적힌 대로 한 번씩.",
+  typeValueHint: "클릭하여 값 입력",
   tempoListBtn: "☰ 목록",
   tlTitle: "템포 목록",
   tlStart: "시작",

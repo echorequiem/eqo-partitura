@@ -146,6 +146,7 @@ export default {
   fingerings: "Vingerzettingen",
   playRepeats: "Herhalingen spelen",
   playRepeatsHint: "Herhalingen, volta's (1. / 2.) en D.C. / D.S. worden in speelvolgorde gespeeld: de camera glijdt terug naar het begin van de herhaling. Uit: elke maat één keer, zoals geschreven.",
+  typeValueHint: "Klik om een waarde te typen",
   tempoListBtn: "☰ Lijst",
   tlTitle: "Tempolijst",
   tlStart: "Begin",

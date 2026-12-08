@@ -146,6 +146,7 @@ export default {
   fingerings: "Fingersätze",
   playRepeats: "Wiederholungen spielen",
   playRepeatsHint: "Wiederholungen, Volten (1. / 2.) und D.C. / D.S. werden in Spielreihenfolge gespielt: die Kamera gleitet zum Anfang der Wiederholung zurück. Aus: jeder Takt einmal, wie notiert.",
+  typeValueHint: "Klicken, um einen Wert einzugeben",
   tempoListBtn: "☰ Liste",
   tlTitle: "Tempoliste",
   tlStart: "Anfang",

@@ -146,6 +146,7 @@ export default {
   fingerings: "指法",
   playRepeats: "演奏反复",
   playRepeatsHint: "反复记号、第一／第二结尾（1. / 2.）和 D.C. / D.S. 按演奏顺序播放：镜头滑回反复的开头。关闭：每个小节按谱面各一次。",
+  typeValueHint: "点击输入数值",
   tempoListBtn: "☰ 列表",
   tlTitle: "速度列表",
   tlStart: "开头",

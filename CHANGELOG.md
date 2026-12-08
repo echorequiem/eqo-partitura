@@ -23,8 +23,20 @@ All notable changes to this project are documented here. The format follows
   second time through, after a D.C. / D.S. the music stops at Fine or jumps to the Coda. The score stays one
   line with every bar once. A "Play repeats" switch in the timing settings (shown only when the score has
   repeats) turns it off.
+- **Type a slider's value:** a click on the value of a slider (note size, fermatas, scale, opacity, volume…)
+  opens a small field; Enter sets the exact value.
 
 ### Fixed
+- **rit. / 8va / pedal lines vanished while they glowed** (a straight line has no height, and the glow was laid
+  over its box) and came back afterwards; they now stay and the light runs along them.
+- **A rit. line ending at the end of a bar** ran on to the next bar and over "Tempo I"; it now ends before the
+  barline (or a clef / key / time change, or a word in its way), as in MuseScore.
+- **A bass clef in the treble staff:** VexFlow puts an invisible copy of a clef change into the other staff; the
+  dark theme and the video painted it white.
+- **Beams of 64th / 32nd notes after an 8th** (Mariage d'Amour) were broken into stubs that looked like dotted
+  notes; they are drawn whole, as in MuseScore.
+- **Tempo marks with brackets** ("Moderato (♩ = 80)") lost their brackets; the words and the metronome mark of
+  one tempo mark ("Più lento (♩ = 60)") now light up at the same moment.
 - **Text between the piano staves** (dynamics, words) no longer sits on the barline that joins the two staves:
   the barline is broken around the text, as in MuseScore.
 - **Notes after a D.C. al Fine** lost their symbols: the score is now read in the written order.

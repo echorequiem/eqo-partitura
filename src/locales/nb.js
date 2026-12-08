@@ -146,6 +146,7 @@ export default {
   fingerings: "Fingersetting",
   playRepeats: "Spill repetisjoner",
   playRepeatsHint: "Repetisjoner, volter (1. / 2.) og D.C. / D.S. spilles i spillerekkefølge: kameraet glir tilbake til starten av repetisjonen. Av: hver takt én gang, slik den er skrevet.",
+  typeValueHint: "Klikk for å skrive inn en verdi",
   tempoListBtn: "☰ Liste",
   tlTitle: "Tempoliste",
   tlStart: "Start",

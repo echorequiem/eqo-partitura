@@ -146,6 +146,7 @@ export default {
   fingerings: "אצבוע",
   playRepeats: "ניגון חזרות",
   playRepeatsHint: "חזרות, סיומות (1. / 2.) ו-D.C. / D.S. מנוגנות לפי סדר הנגינה: המצלמה גולשת חזרה לתחילת החזרה. כבוי: כל תיבה פעם אחת, כפי שנכתבה.",
+  typeValueHint: "לחצו כדי להקליד ערך",
   tempoListBtn: "☰ רשימה",
   tlTitle: "רשימת טמפו",
   tlStart: "התחלה",

@@ -756,6 +756,28 @@ class ItemCollector {
 
     // texts at a spot: from the note under their left edge, at least TEXT_MIN_BEATS long
     const seen = new Set();
+    // the pieces of one tempo mark ("Più lento" + "(♩ = 60)", joined by joinTempoMarks) light up together, from the
+    // note under the first piece — the metronome part stood further right and lit later
+    const markOf = (el) => el.getAttribute("data-echo-mark") || (el.querySelector("[data-echo-mark]") || { getAttribute: () => null }).getAttribute("data-echo-mark");
+    const marks = new Map();
+    svg.querySelectorAll(TEXT_SELECTOR).forEach((el) => {
+      if (el.parentNode && el.parentNode.closest && el.parentNode.closest(TEXT_SELECTOR)) return;
+      const m = markOf(el);
+      if (m === null) return;
+      if (!marks.has(m)) marks.set(m, []);
+      marks.get(m).push(el);
+    });
+    for (const els of marks.values()) {
+      const rs = els.map((el) => rectOf(el, this.svgRect));
+      if (rs.some((r) => !r)) continue;
+      els.forEach((el) => seen.add(el));
+      const x0 = Math.min(...rs.map((r) => r.x));
+      const yMid = rs[0].y + rs[0].h / 2;
+      let best = null;
+      for (const s of steps) if (s.x <= x0 + 12) best = s; else break;
+      best = best || steps[0];
+      this._spanItem(els, best.beat, Math.max(stepEnd(best), best.beat + TEXT_MIN_BEATS), slotForY(yMid), "expr", "glint");
+    }
     svg.querySelectorAll(TEXT_SELECTOR).forEach((el) => {
       if (seen.has(el) || (el.parentNode && el.parentNode.closest && el.parentNode.closest(TEXT_SELECTOR))) return;
       seen.add(el);

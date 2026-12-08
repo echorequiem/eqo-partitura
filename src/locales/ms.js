@@ -146,6 +146,7 @@ export default {
   fingerings: "Penjarian",
   playRepeats: "Mainkan ulangan",
   playRepeatsHint: "Ulangan, volta (1. / 2.) dan D.C. / D.S. dimainkan mengikut susunan: kamera meluncur kembali ke permulaan ulangan. Mati: setiap bar sekali, seperti yang ditulis.",
+  typeValueHint: "Klik untuk menaip nilai",
   tempoListBtn: "☰ Senarai",
   tlTitle: "Senarai tempo",
   tlStart: "Mula",

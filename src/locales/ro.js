@@ -146,6 +146,7 @@ export default {
   fingerings: "Digitații",
   playRepeats: "Cântă repetițiile",
   playRepeatsHint: "Repetițiile, voltele (1. / 2.) și D.C. / D.S. se cântă în ordinea interpretării: camera alunecă înapoi la începutul repetiției. Oprit: fiecare măsură o dată, așa cum e scrisă.",
+  typeValueHint: "Dă clic pentru a introduce o valoare",
   tempoListBtn: "☰ Listă",
   tlTitle: "Lista tempourilor",
   tlStart: "Început",
