@@ -16,7 +16,7 @@ const partAt = (list, t) => {
   return list[list.length - 1] || null;
 };
 import { drawAmbientFx } from "./ambientFx.js";
-import { trillLevel, flowStops } from "./playbackEngine.js";
+import { fxLook } from "./glowFx.js";
 import { withScoreFont } from "./scoreFont.js";
 
 const WRITE_CHUNK = 8 * 1024 * 1024; // bytes per disk write
@@ -688,10 +688,12 @@ export class RenderEngine {
         }
         const color = f.colors[slot];
         if (rects.length) this._drawHighlight(f, rects, scrollOut, color);
-        // same shimmer / flow as the preview (playbackEngine.trillLevel / flowStops)
+        // each symbol's own glow, the same as the preview's (glowFx.fxLook)
         for (const it of animated) {
-          if (it.fx === "trill") this._drawHighlight(f, it.rects, scrollOut, color, { alpha: trillLevel(it, t) });
-          else this._drawHighlight(f, it.rects, scrollOut, color, { flow: flowStops(it, st.x, t) });
+          const look = fxLook(it, t, st.x);
+          if (!look) this._drawHighlight(f, it.rects, scrollOut, color);
+          else if (look.flow) this._drawHighlight(f, it.rects, scrollOut, color, { flow: look.flow });
+          else this._drawHighlight(f, it.rects, scrollOut, color, look);
         }
       }
     }
@@ -723,9 +725,9 @@ export class RenderEngine {
   }
 
   /** Draws the lit items in the glow colour with a soft glow (video counterpart of .note-active). */
-  _drawHighlight(f, allRects, scrollOut, color, { alpha = 1, flow = null } = {}) {
+  _drawHighlight(f, allRects, scrollOut, color, { alpha = 1, flow = null, glow = 1, flash = 0 } = {}) {
     const { ctx, tmp, tmpCtx, k, W, H } = f;
-    const blur = Math.max(2, 6 * k);
+    const blur = Math.max(2, 6 * k) * glow;
 
     // on-screen boxes in output space + their union
     const boxes = [];
@@ -766,7 +768,18 @@ export class RenderEngine {
     }
 
     // 1b) slur / tie flow: keep the lit part (left of the front, with ripples) and brighten the crest
-    if (flow) {
+    if (flow && flow.axis === "y") {
+      // an arpeggio: from the bottom up
+      const gy1 = f.svgTop + (flow.y0 + flow.h) * k;
+      const gh = flow.h * k;
+      const mask = tmpCtx.createLinearGradient(0, gy1, 0, gy1 - gh);
+      for (const [o, level] of flow.stops) mask.addColorStop(clamp(o, 0, 1), `rgba(0,0,0,${level})`);
+      tmpCtx.save();
+      tmpCtx.globalCompositeOperation = "destination-in";
+      tmpCtx.fillStyle = mask;
+      tmpCtx.fillRect(rx0, ry0, rw, rh);
+      tmpCtx.restore();
+    } else if (flow) {
       const gx0 = flow.x0 * k - scrollOut;
       const gw = flow.w * k;
       const mask = tmpCtx.createLinearGradient(gx0, 0, gx0 + gw, 0);
@@ -777,7 +790,7 @@ export class RenderEngine {
       tmpCtx.fillRect(rx0, ry0, rw, rh);
       if (flow.crest >= 0) {
         const cx = gx0 + flow.crest * gw;
-        const cw = Math.max(8 * k, gw * 0.06);
+        const cw = flow.wide ? Math.max(10 * k, gw * 0.12) : Math.max(8 * k, gw * 0.06);
         const shine = tmpCtx.createLinearGradient(cx - cw, 0, cx + cw, 0);
         shine.addColorStop(0, "rgba(255,255,255,0)");
         shine.addColorStop(0.5, "rgba(255,255,255,0.45)");
@@ -795,6 +808,14 @@ export class RenderEngine {
     ctx.shadowColor = color;
     ctx.shadowBlur = blur;
     ctx.drawImage(tmp, rx0, ry0, rw, rh, rx0, ry0, rw, rh);
+    if (flash > 0.02) {
+      // a white-hot burst (accents, loud dynamics): the lit symbol once more, brightened, with a white halo
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = Math.min(1, alpha * flash * 0.55);
+      ctx.shadowColor = "rgba(255,255,255,0.9)";
+      ctx.shadowBlur = Math.max(1.5, 3 * k) * (1 + 2 * flash);
+      ctx.drawImage(tmp, rx0, ry0, rw, rh, rx0, ry0, rw, rh);
+    }
     ctx.restore();
   }
 

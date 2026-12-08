@@ -2,7 +2,6 @@ import "./styles/fonts.js";
 import "./styles/diapason.css"; // shared Echo design language (Echo Masterworks), used unchanged
 import "./styles/style.css";
 import { buildTimeline } from "./core/timelineBuilder.js";
-import { drawWordLines } from "./core/tempoWords.js";
 import { PlaybackEngine, DEFAULT_FERMATA_STRETCH } from "./core/playbackEngine.js";
 import { InlineColorPicker, normalizeHex } from "./ui/colorPicker.js";
 import { AmbientFxOverlay, drawAmbientFx, DEFAULT_FX_INTENSITY } from "./core/ambientFx.js";
@@ -1876,8 +1875,8 @@ function syncDiamondPositions() {
 function rebuildTimeline() {
   if (!scoreManager) return; // no score yet
   measureLayout(); // while the page is visible
-  const steps = buildTimeline(scoreManager.osmd, osmdContainer, { crossSlurs: scoreManager.crossSlurs });
-  drawWordLines(osmdContainer, steps, scoreManager.tempoWords); // "rall. - - - -" lines
+  // (also draws the symbols OSMD leaves out and the "rall. - - - -" lines)
+  const steps = buildTimeline(scoreManager.osmd, osmdContainer, { crossSlurs: scoreManager.crossSlurs, symbols: scoreManager.symbols, tempoWords: scoreManager.tempoWords });
   syncDiamondPositions();
   engine.setBpm(bpmInput.value);
   engine.setDiamonds(appState.tempoDiamonds);

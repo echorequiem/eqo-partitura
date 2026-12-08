@@ -1,27 +1,14 @@
 // playbackEngine.js — timeline (tempo map, fermatas, glow items) and the page-3 preview player.
 // CRITICAL: the render engine uses the same getStateAtTime() / getActiveItemsAt(), so preview = video.
+import { fxLook, remapStops, trillRate, trillLevel, flowStops } from "./glowFx.js";
+export { trillRate, trillLevel, flowStops };
 
 /** MuseScore 4 default for a normal fermata: ×2.0 (short 1.5, long 3.0, very long 4.0). */
 export const DEFAULT_FERMATA_STRETCH = 2.0;
 
 // =================================================================================================
-// Animated glows, shared by the preview (DOM) and the render (canvas) so both look the same.
-//   fx "trill": the note shimmers at a real trill speed (32nd notes at the local tempo, 6–14 notes/s)
-//   fx "flow" : slurs / ties fill from left to right like running water, following the playhead
+// Animated glows: each kind of symbol has its own (glowFx.js), the same in the preview (here) and the video.
 // =================================================================================================
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-
-/** Trill notes per second at a tempo: 32nd notes, kept in the range players actually trill at. */
-export const trillRate = (bpm) => Math.min(14, Math.max(6, (8 * bpm) / 60));
-
-/** Glow strength 0…1 of a trill item at t: bright on the main note, dim on the upper one, steady at the end. */
-export function trillLevel(it, t) {
-  const dt = t - it.startTime;
-  const dur = it.endTime - it.startTime;
-  if (dt < 0.06 || dt > dur * 0.92) return 1; // clear start, resolved ending
-  const wave = 0.5 + 0.5 * Math.cos(Math.PI * it.trillRate * dt); // one bright pulse per main/upper pair
-  return 0.3 + 0.7 * Math.pow(wave, 1.6);
-}
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 let flowSeq = 0;
@@ -35,37 +22,22 @@ function hexRgb(hex) {
 const mixRgb = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
 function clearFlow(el) {
-  const targets = el.matches("path, rect, polygon") ? [el] : el.querySelectorAll("path, rect, polygon");
+  const targets = el.matches("path, rect, polygon, text") ? [el] : el.querySelectorAll("path, rect, polygon, text");
   for (const p of targets) { p.style.removeProperty("fill"); p.style.removeProperty("stroke"); }
   if (el._flowGrad) { el._flowGrad.remove(); el._flowGrad = null; }
 }
 
-const FLOW_WAVE = 30; // px (score layout), ripple wavelength
-const FLOW_SPEED = 55; // px/s, ripples run with the music
-
-/**
- * Water-like fill of a slur / tie at playhead x (score px) and time t.
- * -> { x0, w, stops: [offset 0…1, level 0…1][], crest: offset } | null. Level 0 = unlit, 1 = full glow.
- */
-export function flowStops(it, x, t) {
-  let x0 = Infinity, x1 = -Infinity;
-  for (const r of it.rects) { x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w); }
-  const w = x1 - x0;
-  if (!(w > 0)) return null;
-  const front = clamp01((x - x0) / w + 6 / w); // slightly ahead of the playhead
-  if (front >= 1) return { x0, w, stops: [[0, 1], [1, 1]], crest: -1 };
-  const feather = Math.min(0.3, Math.max(16 / w, 0.05));
-  const head = Math.max(0, front - feather / 2);
-  const stops = [];
-  const step = Math.max(FLOW_WAVE / 6, w / 48) / w; // ≤ ~50 stops
-  for (let o = 0; o < head; o += step) {
-    const px = o * w;
-    stops.push([o, 0.78 + 0.22 * (0.5 + 0.5 * Math.sin((2 * Math.PI * (px - t * FLOW_SPEED)) / FLOW_WAVE))]);
-  }
-  stops.push([head, 1]);
-  stops.push([Math.min(1, front + feather / 2), 0]);
-  if (front + feather / 2 < 1) stops.push([1, 0]);
-  return { x0, w, stops, crest: head };
+/** Inline look of an element (opacity, halo, white-hot flash) — cleared by clearLook. */
+function applyLook(el, look) {
+  el.style.opacity = look.alpha >= 0.999 ? "" : look.alpha.toFixed(3);
+  const r = (6 * (look.glow || 1)).toFixed(1);
+  const fl = look.flash || 0;
+  el.style.filter = `drop-shadow(0 0 ${r}px var(--note-glow))` +
+    (fl > 0.02 ? ` drop-shadow(0 0 ${(1.5 + 3 * fl).toFixed(1)}px rgba(255,255,255,${(0.9 * fl).toFixed(3)})) brightness(${(1 + 0.5 * fl).toFixed(3)})` : "");
+}
+function clearLook(el) {
+  el.style.opacity = "";
+  el.style.filter = "";
 }
 
 export class PlaybackEngine {
@@ -579,35 +551,40 @@ export class PlaybackEngine {
     this._lit = next;
   }
 
-  /** Trill shimmer (opacity) and slur / tie flow (SVG gradient fill) on the lit elements. */
+  /** Each lit item's own animated glow (glowFx.fxLook): a look (opacity / halo / flash) or a moving fill. */
   _applyFx(active, t) {
-    if (!this._fxEls) this._fxEls = new Map(); // element -> "trill" | "flow"
+    if (!this._fxEls) this._fxEls = new Map(); // element -> "look" | "flow"
     const now = new Map();
     let x = null;
     let colors = null;
     const dark = this.viewportEl.classList.contains("dark-anim-theme");
     for (const it of active) {
-      if (it.fx === "trill") {
-        const a = trillLevel(it, t).toFixed(3);
-        for (const el of it.elements) { el.style.opacity = a; now.set(el, "trill"); }
-      } else if (it.fx === "flow") {
-        if (x === null) x = this.getStateAtTime(t).x;
+      if (!it.fx) continue;
+      if (x === null) x = this.getStateAtTime(t).x;
+      const look = fxLook(it, t, x);
+      if (!look) continue;
+      if (look.flow) {
         if (!colors) {
           const cs = getComputedStyle(document.documentElement);
           const c1 = cs.getPropertyValue("--active-note-color").trim() || "#ff0000";
           colors = [c1, cs.getPropertyValue("--active-note-color-2").trim() || c1];
         }
-        const flow = flowStops(it, x, t);
-        if (!flow) continue;
-        for (const el of it.elements) {
-          this._paintFlow(el, flow, colors[it.slot === 1 ? 1 : 0], dark ? "#ffffff" : "#000000");
+        const flow = look.flow;
+        const vertical = flow.axis === "y";
+        it.elements.forEach((el, i) => {
+          const r = it.rects[i];
+          // the stops are over the whole item; each element's gradient covers only its own box
+          const own = r ? remapStops(flow, vertical ? r.y : r.x, vertical ? r.h : r.w) : flow;
+          this._paintFlow(el, { stops: own.stops, crest: own.crest, vertical }, colors[it.slot === 1 ? 1 : 0], dark ? "#ffffff" : "#000000");
           now.set(el, "flow");
-        }
+        });
+      } else {
+        for (const el of it.elements) { applyLook(el, look); now.set(el, "look"); }
       }
     }
     for (const [el, kind] of this._fxEls) {
       if (now.get(el) === kind) continue;
-      if (kind === "trill") el.style.opacity = "";
+      if (kind === "look") clearLook(el);
       else clearFlow(el);
     }
     this._fxEls = now;
@@ -626,22 +603,25 @@ export class PlaybackEngine {
       }
       grad = document.createElementNS(SVG_NS, "linearGradient");
       grad.id = "echo-flow-" + ++flowSeq;
-      grad.setAttribute("x1", "0"); grad.setAttribute("x2", "1"); grad.setAttribute("y1", "0"); grad.setAttribute("y2", "0");
       defs.append(grad);
       el._flowGrad = grad;
     }
+    // left → right, or bottom → top (an arpeggio climbs)
+    grad.setAttribute("x1", "0"); grad.setAttribute("x2", flow.vertical ? "0" : "1");
+    grad.setAttribute("y1", flow.vertical ? "1" : "0"); grad.setAttribute("y2", "0");
     const g = hexRgb(glow);
     const b = hexRgb(base);
     const crest = mixRgb(g, [255, 255, 255], 0.45);
     const html = [];
     const stop = (o, rgb) => html.push(`<stop offset="${(o * 100).toFixed(2)}%" stop-color="rgb(${rgb.map(Math.round).join(",")})"/>`);
+    // offsets of a vertical flow count from the bottom (gradient y1 = 1)
     for (const [o, level] of flow.stops) {
       if (flow.crest >= 0 && Math.abs(o - flow.crest) < 1e-9) stop(o, crest);
       else stop(o, mixRgb(b, g, level));
     }
     grad.innerHTML = html.join("");
     const url = `url(#${grad.id})`;
-    const targets = el.matches("path, rect, polygon") ? [el] : el.querySelectorAll("path, rect, polygon");
+    const targets = el.matches("path, rect, polygon, text") ? [el] : el.querySelectorAll("path, rect, polygon, text");
     for (const p of targets) {
       // CRITICAL: inline !important is needed to win over the .note-active fill rule
       if (p.getAttribute("fill") !== "none") p.style.setProperty("fill", url, "important");

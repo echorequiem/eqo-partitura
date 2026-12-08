@@ -1,6 +1,7 @@
 import * as OSMDModule from "opensheetmusicdisplay";
 import { SCORE_FONT, ensureScoreFont } from "./scoreFont.js";
 import { readMusicXmlText, parseTempoWords, joinTempoMarks, prepareSlurs } from "./tempoWords.js";
+import { prepareSymbols, drawMusicText } from "./symbols.js";
 
 const OpenSheetMusicDisplay =
   OSMDModule.OpenSheetMusicDisplay ||
@@ -62,6 +63,7 @@ export class ScoreManager {
 
     this.fingerings = true;
     this.tempoWords = { ramps: [], resets: [], tempos: [], lines: [], marks: [] };
+    this.symbols = { marks: [], keyShifts: [], octave22: [] }; // symbols.js
     this._applyRules();
     this.currentZoom = 0.7;
   }
@@ -141,10 +143,17 @@ export class ScoreManager {
       await ensureScoreFont(); // text widths are measured during layout
       this._applyRules();
       // slurs between voices / staves are drawn by the timeline, not by OSMD (prepareSlurs)
+      // marks OSMD leaves out (drawn by the timeline), and a 22ma OSMD can't lay out
+      let laidOut = xmlText;
+      this.symbols = { marks: [], keyShifts: [], octave22: [] };
+      try {
+        if (xmlText) { this.symbols = prepareSymbols(xmlText); laidOut = this.symbols.xml; }
+      } catch (err) { console.warn("[symbols]", err && err.message); }
       let slurs = { xml: null, crossSlurs: [] };
-      try { if (xmlText) slurs = prepareSlurs(xmlText); } catch (err) { console.warn("[slurs]", err && err.message); }
+      try { if (laidOut) slurs = prepareSlurs(laidOut); } catch (err) { console.warn("[slurs]", err && err.message); }
       this.crossSlurs = slurs.crossSlurs;
-      const source = slurs.xml && slurs.xml !== xmlText ? slurs.xml : isMxl ? file : cleanXml;
+      const fixed = slurs.xml || laidOut;
+      const source = fixed && fixed !== xmlText ? fixed : isMxl ? file : cleanXml;
       await this.osmd.load(source, file.name);
       // CRITICAL: load() resets the zoom — set it again AFTER loading.
       this.osmd.zoom = this.currentZoom;
@@ -210,6 +219,11 @@ export class ScoreManager {
       joinTempoMarks(this.containerEl, this.tempoWords && this.tempoWords.marks);
     } catch (err) {
       console.warn("[tempo marks]", err && err.message);
+    }
+    try {
+      drawMusicText(this.containerEl.querySelector("svg")); // segno, coda, "♩ = ♩." written in the music font
+    } catch (err) {
+      console.warn("[music text]", err && err.message);
     }
   }
 

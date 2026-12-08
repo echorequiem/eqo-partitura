@@ -100,6 +100,9 @@ export function parseTempoWords(xmlText) {
   const dashStops = []; // { beat, number }
   const tempoMarks = []; // { beat, bpm, metronome } from <sound tempo="…">
   const wordLines = []; // words followed by a dashed line ("rall. - - - -", "cresc. - - -"): { text, beat, dashes }
+  // lines of <bracket> (MuseScore 4.7: a rit. with its solid line, text lines, plain lines): their own numbers
+  const bracketLines = []; // { text|null, beat, number, type, startHook, staff, below }
+  const bracketStops = []; // { beat, number, endHook, endLength }
   let lastWords = null;
   const readSound = (el, beat) => {
     const s = el.tagName === "sound" ? el : el.querySelector(":scope > sound");
@@ -151,6 +154,23 @@ export function parseTempoWords(xmlText) {
           if (lastWords && lastWords.dashes === null) { lastWords.dashes = num; wordLines.push(lastWords); }
         }
         if (dash && dash.getAttribute("type") === "stop") dashStops.push({ beat, number: dash.getAttribute("number") || "1" });
+        // a bracket line: drawn like the dashed ones (drawWordLines), solid / dashed / dotted, with its hooks; it does
+        // not change the tempo (the tempo changes of a score are timed as before: words with dashes)
+        for (const br of el.querySelectorAll("direction-type > bracket")) {
+          const number = br.getAttribute("number") || "1";
+          if (br.getAttribute("type") === "start") {
+            const sameSpot = !words && lastWords && Math.abs(lastWords.beat - beat) < 1e-6 && !lastWords.bracket;
+            const text = words || (sameSpot ? lastWords.text : null);
+            if (sameSpot) lastWords.bracket = number;
+            bracketLines.push({
+              text, beat, number, type: br.getAttribute("line-type") || "solid", startHook: br.getAttribute("line-end") || "none",
+              staff: Math.max(0, (Number((el.querySelector(":scope > staff") || {}).textContent) || 1) - 1),
+              below: el.getAttribute("placement") === "below"
+            });
+          } else if (br.getAttribute("type") === "stop") {
+            bracketStops.push({ beat, number, endHook: br.getAttribute("line-end") || "none", endLength: Number(br.getAttribute("end-length")) || 15 });
+          }
+        }
         // A tempo mark of words and a metronome mark, written on one line in MuseScore: "Più mosso (" ♩ = 176 ")".
         // MuseScore 4.7 also writes it as words with the note as a character of its music font (Leland Text,
         // U+ECA5 …), an empty metronome mark and the rest as words: "Più mosso (" + "" + "= 176)".
@@ -170,7 +190,8 @@ export function parseTempoWords(xmlText) {
             if (pm && pm.textContent.trim()) parts.push({ kind: "metronome", perMinute: pm.textContent.trim() });
           }
         }
-        if (parts.some((p) => p.kind === "words") && parts.some((p) => p.kind === "metronome" || p.kind === "note")) {
+        // (a metric modulation "♩ = ♩." has no words of its own: drawn by symbols.drawMusicText)
+        if (parts.some((p) => p.kind === "words" && /[\p{L}\p{N}]/u.test(stripMusicChars(p.text))) && parts.some((p) => p.kind === "metronome" || p.kind === "note")) {
           out.marks.push({ beat, parts, below: el.getAttribute("placement") === "below" });
         }
         readSound(el, beat);
@@ -198,7 +219,16 @@ export function parseTempoWords(xmlText) {
   // the dashed lines themselves (OSMD draws the word but not its line — drawWordLines draws it)
   for (const w of wordLines) {
     const stop = dashStops.find((st) => st.number === w.dashes && st.beat > w.beat);
-    if (stop) out.lines.push({ text: w.text, startBeat: w.beat, endBeat: stop.beat });
+    if (stop) out.lines.push({ text: w.text, startBeat: w.beat, endBeat: stop.beat, type: "dashed", factor: rampFactor(w.text) });
+  }
+  for (const b of bracketLines) {
+    const stop = bracketStops.find((st) => st.number === b.number && st.beat > b.beat - 1e-6);
+    if (!stop) continue;
+    bracketStops.splice(bracketStops.indexOf(stop), 1);
+    out.lines.push({
+      text: b.text, startBeat: b.beat, endBeat: stop.beat, type: b.type, startHook: b.startHook, endHook: stop.endHook,
+      endLength: stop.endLength, staff: b.staff, below: b.below, factor: b.text ? rampFactor(b.text) : null
+    });
   }
   out.resets.sort((a, b) => a - b);
 
@@ -454,8 +484,9 @@ const ORIG_TRANSFORM = "data-echo-orig-transform";
 const norm = (t) => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
- * Draws the dashed line after a word ("rall. - - - - -") into the rendered score, up to the note where the
- * line stops — as MuseScore shows it. OSMD lays out the word only.
+ * Draws the line after a word ("rall. - - - - -", "rit. ———", "Staff ———┐") into the rendered score, up to the
+ * note where the line stops — as MuseScore shows it — and plain bracket lines. OSMD lays out the word only.
+ * Each line gets data-start-beat / data-end-beat / data-factor (its glow in the timeline: glowFx "sweep").
  * @param steps the timeline steps ({ x, beat }: x in CSS px from the svg's left edge)
  */
 export function drawWordLines(containerEl, steps, tempoWords) {
@@ -473,71 +504,113 @@ export function drawWordLines(containerEl, steps, tempoWords) {
   if (!lines.length || !steps || !steps.length) return;
   const svgRect = svg.getBoundingClientRect();
   if (!svgRect.width) return;
-  const texts = [...svg.querySelectorAll("text")];
+  const vb = svg.viewBox && svg.viewBox.baseVal;
+  const kSvg = vb && vb.width > 0 ? vb.width / svgRect.width : 1; // CSS px -> user units of the svg
+  const texts = [...svg.querySelectorAll("text")].filter((t) => t.getAttribute("display") !== "none");
   const xAtBeat = (beat) => {
     const s = steps.find((st) => st.beat >= beat - 1e-6);
     if (s) return s.x - 4;
     return steps[steps.length - 1].x + 24;
   };
+  // staves (svg-relative CSS px), top to bottom, for lines without a word
+  const staves = [...svg.querySelectorAll("g.vf-stave")].map((s) => s.getBoundingClientRect()).filter((r) => r.height > 0);
   const used = new Set();
   for (const line of lines) {
-    const want = norm(line.text);
     const x0Target = xAtBeat(line.startBeat);
-    // the word OSMD drew, nearest to where the line starts
-    let best = null;
-    let bestD = Infinity;
-    for (const t of texts) {
-      if (used.has(t)) continue;
-      const txt = norm(t.textContent);
-      if (!txt || !(want.startsWith(txt) || txt.startsWith(want))) continue;
-      const r = t.getBoundingClientRect();
-      const d = Math.abs(r.left - svgRect.left - x0Target);
-      if (d < bestD) { bestD = d; best = t; }
-    }
-    if (!best || bestD > 200) continue;
-    used.add(best);
-    const r = best.getBoundingClientRect();
-    let bb;
-    try { bb = best.getBBox(); } catch (_) { continue; }
-    if (!(bb.width > 0) || !(r.width > 0)) continue;
-    const k = bb.width / r.width; // CSS px -> user units of the word
-    const startPx = r.right - svgRect.left + 5;
     const endPx = xAtBeat(line.endBeat);
-    if (!(endPx > startPx + 8)) continue;
-    // at the height of the letters, like MuseScore — but never through the notes: when a stem, beam, flag or
-    // note head under the line reaches that high, the line and its word move up above them
-    const kY = bb.height > 0 && r.height > 0 ? bb.height / r.height : k;
-    const gap = r.height * 0.3;
-    const x0 = r.right + 5;
+    let best = null;
+    if (line.text) {
+      // the word OSMD drew, nearest to where the line starts
+      const want = norm(line.text);
+      let bestD = Infinity;
+      for (const t of texts) {
+        if (used.has(t)) continue;
+        const txt = norm(t.textContent);
+        if (!txt || !(want.startsWith(txt) || txt.startsWith(want))) continue;
+        const r = t.getBoundingClientRect();
+        const d = Math.abs(r.left - svgRect.left - x0Target);
+        if (d < bestD) { bestD = d; best = t; }
+      }
+      if (!best || bestD > 200) best = null;
+    }
+    let startPx, lineY, x0, ref; // ref: { k, kY, size } of the word, or of the staff
+    let lift = 0;
+    if (best) {
+      used.add(best);
+      const r = best.getBoundingClientRect();
+      let bb;
+      try { bb = best.getBBox(); } catch (_) { continue; }
+      if (!(bb.width > 0) || !(r.width > 0)) continue;
+      startPx = r.right - svgRect.left + 5;
+      x0 = r.right + 5;
+      lineY = r.top + r.height * 0.62; // screen px
+      ref = { word: best, r, bb, size: r.height };
+    } else {
+      // a line without a word: from its first note, over (under) its staff
+      startPx = x0Target;
+      x0 = svgRect.left + startPx;
+      const cand = staves.filter((s) => s.right > x0 && s.left < x0 + 1);
+      const sorted = (cand.length ? cand : staves).slice().sort((a, b) => a.top - b.top);
+      const st = sorted[Math.min(sorted.length - 1, line.staff || 0)];
+      if (!st) continue;
+      lineY = line.below ? st.bottom + st.height * 0.6 : st.top - st.height * 0.6;
+      ref = { word: null, size: st.height * 0.5 };
+    }
+    if (!(endPx > startPx + 4)) continue;
     const x1 = svgRect.left + endPx;
+    // never through the notes: when a stem, beam, flag or note head under the line reaches that high, the line
+    // (and its word) moves up above them — below them for a line under the staff
+    const gap = ref.size * 0.3;
     const obstacles = [];
     for (const o of svg.querySelectorAll(OBSTACLES)) {
       const or = o.getBoundingClientRect();
       if (or.width || or.height) if (or.right > x0 && or.left < x1) obstacles.push(or);
     }
-    let lineY = r.top + r.height * 0.62; // screen px
+    const startY = lineY;
     for (let pass = 0; pass < 12; pass++) {
-      let top = Infinity;
-      for (const or of obstacles) if (or.top < lineY + gap && or.bottom > lineY - gap) top = Math.min(top, or.top);
-      if (top === Infinity) break;
-      lineY = top - gap;
+      let edge = line.below ? -Infinity : Infinity;
+      for (const or of obstacles) {
+        if (!(or.top < lineY + gap && or.bottom > lineY - gap)) continue;
+        edge = line.below ? Math.max(edge, or.bottom) : Math.min(edge, or.top);
+      }
+      if (!Number.isFinite(edge)) break;
+      lineY = line.below ? edge + gap : edge - gap;
     }
-    const lift = r.top + r.height * 0.62 - lineY; // screen px the line went up
-    if (lift > 0.5) {
+    lift = startY - lineY; // screen px the line went up
+    if (best && lift > 0.5) {
+      const kY = ref.bb.height > 0 && ref.r.height > 0 ? ref.bb.height / ref.r.height : kSvg;
       const orig = best.getAttribute(ORIG_TRANSFORM) ?? best.getAttribute("transform") ?? "";
       best.setAttribute(ORIG_TRANSFORM, orig);
       best.setAttribute("transform", `translate(0 ${-lift * kY}) ${orig}`.trim());
     }
-    const y = bb.y + (lineY - r.top) * kY;
-    const el = document.createElementNS(SVG_NS, "line");
+    // in the svg's own user units (the line is a child of the svg root)
+    const ux0 = startPx * kSvg + (vb ? vb.x : 0);
+    const ux1 = endPx * kSvg + (vb ? vb.x : 0);
+    const uy = (lineY - svgRect.top) * kSvg + (vb ? vb.y : 0);
+    const em = ref.size * kSvg; // the word's height, user units
+    const hook = (h, len) => (h === "up" ? -len : h === "down" ? len : 0);
+    const hookLen = ((line.endLength || 15) / 10) * 10 * 0.6; // tenths -> staff spaces (10 units)
+    const h0 = hook(line.startHook, hookLen), h1 = hook(line.endHook, hookLen);
+    let d = `M${ux0.toFixed(2)} ${(uy + h0).toFixed(2)}`;
+    if (h0) d += ` L${ux0.toFixed(2)} ${uy.toFixed(2)}`;
+    d += ` L${ux1.toFixed(2)} ${uy.toFixed(2)}`;
+    if (h1) d += ` L${ux1.toFixed(2)} ${(uy + h1).toFixed(2)}`;
+    const el = document.createElementNS(SVG_NS, "path");
     el.setAttribute("class", "echo-word-line");
-    el.setAttribute("x1", String(bb.x + bb.width + 5 * k));
-    el.setAttribute("x2", String(bb.x + bb.width + (endPx - startPx + 5) * k));
-    el.setAttribute("y1", String(y));
-    el.setAttribute("y2", String(y));
+    el.setAttribute("d", d);
+    el.setAttribute("fill", "none");
     el.setAttribute("stroke", "#000000");
-    el.setAttribute("stroke-width", String(Math.max(0.6, bb.height * 0.07)));
-    el.setAttribute("stroke-dasharray", `${bb.height * 0.45} ${bb.height * 0.4}`);
-    best.after(el);
+    el.setAttribute("stroke-width", String(Math.max(0.8, em * 0.07)));
+    const type = line.type || "dashed";
+    if (type === "dashed") el.setAttribute("stroke-dasharray", `${(em * 0.32).toFixed(2)} ${(em * 0.32).toFixed(2)}`);
+    else if (type === "dotted") {
+      el.setAttribute("stroke-dasharray", `0.01 ${(em * 0.3).toFixed(2)}`);
+      el.setAttribute("stroke-linecap", "round");
+      el.setAttribute("stroke-width", String(Math.max(1.2, em * 0.1)));
+    }
+    el.setAttribute("data-start-beat", String(line.startBeat));
+    el.setAttribute("data-end-beat", String(line.endBeat));
+    if (typeof line.factor === "number") el.setAttribute("data-factor", String(line.factor));
+    svg.appendChild(el);
   }
 }
