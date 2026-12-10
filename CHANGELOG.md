@@ -6,16 +6,24 @@ All notable changes to this project are documented here. The format follows
 ## [1.1.3] - trial build (not released)
 
 ### Changed
-- **One editor window instead of five pages:** a top bar (score name, save, strip image, theme, language, Render),
-  a left panel with three tabs (Project: score, music and background files, saved projects · Intro / Outro ·
-  Presets: colour pairs, saved colours, background patterns, look templates), the monitor with the player in the
-  middle, every setting of the video on the right in folding sections (video format, glow colour, view,
-  background, timing, music, video info), and a timeline at the bottom: the parts of the video (intro screens ·
-  score · outro screens, as long as they last) over the tempo map with its diamonds.
+- **One editor window instead of five pages, in the look of the approved draft:** graphite panels edge to edge
+  with hairline borders, ivory text, one cool accent, the Render button in ivory.
+  - Top bar: menus (File, Edit, View, Playback, Help), the piece's title with an unsaved-changes dot, undo / redo,
+    a settings pop-up (theme, language, interface sounds) and Render.
+  - Left panel: **Project** (score, music and background with a picture and a status line, the intro / outro
+    screens as small pictures, saved projects, a project summary: video length, notes, bars, format),
+    **Structure** (the map of the piece: tempo words, rit. lines, fermatas, repeats, diamonds, the end, each
+    with its bar and time; filter, go to bar, click to jump) and **Presets** (glow colours, background
+    patterns, screen templates that add a screen, own look templates applied with one click).
+  - Monitor with Draft / Full quality (the render preview) and full screen (F); transport with previous / next
+    note, a round play button, time, the current bar and tempo.
+  - Inspector on the right: the settings of what is selected (the score, or a screen) in folding sections.
+  - Timeline: ruler, the video parts (intro screens · score · outro screens), markers, the tempo map with its
+    diamonds, the recording's waveform and a playhead; click to jump or select.
 - **Start screen in the monitor** while nothing is open; choosing or dropping a score (or opening a saved
   project) lays it out in the editor at once.
 - **Render window:** the full-quality preview and the export open over the editor and close back to it.
-- **Intro / Outro tab:** the screen being edited is shown as a still on the monitor.
+- **Selecting a screen** shows it as a still on the monitor.
 - **Inter** for text and numbers (equal-width digits, open zero); Noto for Japanese and Chinese.
 - Trial build: its own name and profile ("Eqo Partitura 1.1.3", portable exe only, no Start-menu shortcut), so it
   runs beside the installed app without touching it; it starts from a copy of the installed app's settings and

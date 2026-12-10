@@ -3629,50 +3629,420 @@ async function openInEditor() {
   if (currentPage === 2 && !nextToPage3Btn.disabled) nextToPage3Btn.click();
 }
 
-/** Top bar title and the video track (intro screens · score · outro screens, as long as they last). Called from
- *  many places, some before this section has run: it only looks elements up by id. */
-function refreshEditorChrome() {
-  const docName = document.getElementById("ed-doc-name");
-  if (!docName) return;
-  docName.textContent = appState.musicFileName || "";
-  const lane = document.getElementById("ed-video-track");
-  lane.textContent = "";
-  if (!appState.musicFile) {
-    const empty = document.createElement("span");
-    empty.className = "ed-clip is-empty";
-    empty.textContent = tr("noFile");
-    lane.appendChild(empty);
+/** What is selected decides the inspector: the score (its look, tempo, format, …) or a screen (intro / outro).
+ *  var, not let: refreshEditorChrome() may run during start-up, before this line. */
+var edSel = "score";
+var edOutlineFilter = "all";
+var edWaveFor = null;
+
+function edEl(id) { return document.getElementById(id); }
+function edClock(s) {
+  s = Math.max(0, Math.round(s || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+/** Seconds of the video: intro screens, the score, outro screens. */
+function edSpan() {
+  const intro = listDuration(appState.cards.intro);
+  const score = appState.isScoreLoaded ? Math.max(engine.totalDuration || 0, 0.1) : appState.musicFile ? 60 : 0;
+  const outro = listDuration(appState.cards.outro);
+  return { intro, score, outro, total: Math.max(intro + score + outro, 1) };
+}
+/** Printed bar number at a time of the score (repeats: the bar as written). */
+function edBarAt(t) {
+  const steps = engine.timedSteps || [];
+  if (!steps.length) return null;
+  let lo = 0, hi = steps.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (steps[mid].startTime <= t + 1e-6) lo = mid;
+    else hi = mid - 1;
+  }
+  const st = steps[lo];
+  return measureAtBeat(measureTable(), st.wbeat ?? st.beat);
+}
+/** First played time of a written beat. */
+function edTimeAtWrittenBeat(b) {
+  const steps = engine.timedSteps || [];
+  const st = steps.find((s) => (s.wbeat ?? s.beat) >= b - 1e-6);
+  return st ? st.startTime : steps.length ? steps[steps.length - 1].startTime : 0;
+}
+
+/** The map of the piece: tempo words, fermatas, repeats, diamonds, the start and the end — each with its bar and
+ *  the time it plays. Used by the Structure tab and the timeline's marker track. */
+function edStructure() {
+  if (!appState.isScoreLoaded) return [];
+  const out = [];
+  const tw = scoreManager.tempoWords || {};
+  const table = measureTable();
+  const bar = (t) => edBarAt(t);
+  const bpm0 = engine.tempoAt(0);
+  out.push({ ico: "▸", name: Number.isFinite(bpm0) ? `${tr("tlStart")} · ♩ ${Math.round(bpm0)}` : tr("tlStart"), t: 0, type: "start" });
+  for (const m of tw.marks || []) {
+    // in written order: words, the note sign, "= 80"
+    const parts = m.parts || [];
+    const name = parts.map((p, i) => p.kind === "words" ? p.text
+      : p.kind === "note" ? (p.dot ? "♩." : "♩")
+      : `${i > 0 && parts[i - 1].kind === "note" ? "" : " ♩"} = ${p.perMinute}`).join("").replace(/[\uE000-\uF8FF]/g, "").replace(/(♩\.?)\s*=/g, "$1 =").replace(/\s+/g, " ").trim();
+    if (!name) continue;
+    out.push({ ico: "♩", name, t: edTimeAtWrittenBeat(m.beat), type: "tempo" });
+  }
+  // rit. / accel. / rall. written with a line
+  for (const l of tw.lines || []) {
+    const text = (l.text || "").replace(/[\uE000-\uF8FF]/g, "").trim();
+    if (text) out.push({ ico: "↘", name: text, t: edTimeAtWrittenBeat(l.startBeat), type: "tempo" });
+  }
+  for (const f of tw.fermatas || []) {
+    if (f.weight === 0) continue;
+    out.push({ ico: "⌒", name: tr("edFermata"), t: edTimeAtWrittenBeat(f.beat), type: "tempo" });
+  }
+  const form = scoreManager.form;
+  if (form && repeatsPlayed()) {
+    let p0 = 0;
+    form.segments.forEach((s, i) => {
+      if (i > 0) {
+        const n = measureAtBeat(table, s.w0);
+        out.push({ ico: "𝄆", name: tr("edRepeatTo", { n: n ?? "" }), t: engine.beatToTime(p0), type: "repeat" });
+      }
+      p0 += s.w1 - s.w0;
+    });
+  }
+  for (const d of appState.tempoDiamonds || []) {
+    const st = tempoRowStep(d);
+    if (!st) continue;
+    const bpm = Number(d.bpm);
+    out.push({ ico: "◆", name: Number.isFinite(bpm) && bpm > 0 ? `♩ ${Math.round(bpm)}` : `× ${Number(d.ratio || 1).toFixed(2)}`, t: st.startTime, type: "diamond" });
+  }
+  out.push({ ico: "‖", name: tr("edEnd"), t: engine.totalDuration || 0, type: "end" });
+  // one row per spot: the same word at the same time (several staves) once
+  const seen = new Set();
+  const rows = out.filter((r) => {
+    const k = `${r.type}|${r.name}|${Math.round(r.t * 10)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).sort((a, b) => a.t - b.t || (a.type === "start" ? -1 : 0));
+  for (const r of rows) r.bar = bar(r.t);
+  return rows;
+}
+
+var edStructRows = [];
+function renderOutline() {
+  const box = edEl("ed-outline");
+  if (!box) return;
+  box.textContent = "";
+  const rows = edStructRows.filter((r) => edOutlineFilter === "all" || r.type === edOutlineFilter);
+  if (!rows.length) {
+    const p = document.createElement("div");
+    p.className = "ed-ol-empty";
+    p.textContent = tr(appState.isScoreLoaded ? "edNothingHere" : "noFile");
+    box.appendChild(p);
     return;
   }
-  const scoreDur = appState.isScoreLoaded ? Math.max(engine.totalDuration || 0, 1) : 60;
-  const add = (kind, i, card) => {
+  for (const r of rows) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "ed-clip";
-    const d = cardDuration(card);
-    b.style.flex = `${Math.max(d, 0.5)} 1 0`;
-    b.textContent = `${tr(kind === "intro" ? "cardIntro" : "cardOutro")} ${i + 1} · ${d.toFixed(1)} s`;
-    b.title = b.textContent;
-    b.addEventListener("click", () => {
-      showLeftTab("screens");
-      appState.cardEditing = { list: kind, index: i };
-      refreshCardEditor();
-    });
-    lane.appendChild(b);
-  };
-  appState.cards.intro.forEach((c, i) => add("intro", i, c));
-  const sc = document.createElement("button");
-  sc.type = "button";
-  sc.className = "ed-clip is-score";
-  sc.style.flex = `${scoreDur} 1 0`;
-  const title = appState.scoreMeta && appState.scoreMeta.title ? appState.scoreMeta.title : appState.musicFileName;
-  sc.textContent = appState.isScoreLoaded ? `${title} · ${formatClock(engine.totalDuration || 0)}` : appState.musicFileName;
-  sc.title = sc.textContent;
-  sc.addEventListener("click", () => showLeftTab("project"));
-  lane.appendChild(sc);
-  appState.cards.outro.forEach((c, i) => add("outro", i, c));
+    b.dataset.t = String(r.t);
+    const ico = document.createElement("em");
+    ico.textContent = r.ico;
+    const mid = document.createElement("span");
+    mid.className = "ed-ol-t";
+    mid.textContent = r.name;
+    mid.title = r.name;
+    if (r.bar !== null && r.bar !== undefined) {
+      const sm = document.createElement("small");
+      sm.textContent = tr("tlMeasure", { n: r.bar });
+      mid.appendChild(sm);
+    }
+    const time = document.createElement("span");
+    time.className = "ed-mono";
+    time.textContent = formatClock(r.t);
+    b.append(ico, mid, time);
+    b.addEventListener("click", () => { selectScore(); seekTo(Math.min(r.t, engine.totalDuration || r.t)); });
+    box.appendChild(b);
+  }
+  edMarkOutline(true);
+}
+var edOutlineOn = -2;
+function edMarkOutline(force) {
+  const box = edEl("ed-outline");
+  if (!box || !box.children.length) return;
+  const t = engine.getTime() + 1e-3;
+  let on = -1;
+  [...box.children].forEach((b, i) => { if (b.dataset.t !== undefined && Number(b.dataset.t) <= t) on = i; });
+  if (!force && on === edOutlineOn) return;
+  edOutlineOn = on;
+  [...box.children].forEach((b, i) => b.classList.toggle("on", i === on));
+}
+
+/** Top bar, Project tab, summary, timeline: everything that follows the open project. Called from many places,
+ *  some before this section has run: it only looks elements up by id. */
+function refreshEditorChrome() {
+  try { edRefreshChrome(); } catch (err) { console.warn("editor chrome", err); }
+}
+function edRefreshChrome() {
+  const docName = edEl("ed-doc-name");
+  if (!docName) return;
+  const meta = appState.scoreMeta || {};
+  docName.textContent = appState.musicFileName ? (meta.title || appState.musicFileName) : "Eqo Partitura";
+
+  // project tab: the score, the recording, the background
+  const scoreName = edEl("ed-score-name");
+  if (scoreName) {
+    scoreName.textContent = meta.title || appState.musicFileName || "";
+    edEl("music-drop-zone-wrap").classList.toggle("has-file", !!appState.musicFile);
+    const stt = edEl("ed-score-stt");
+    const bars = appState.isScoreLoaded ? measureTable() : [];
+    stt.className = "ed-stt" + (appState.isScoreLoaded ? "" : " w");
+    stt.lastChild.textContent = appState.isScoreLoaded
+      ? [appState.musicFileName, bars.length ? tr("edBarsCount", { n: bars[bars.length - 1].num }) : ""].filter(Boolean).join(" · ")
+      : tr("preparingScore");
+  }
+  const audioStt = edEl("ed-audio-stt");
+  if (audioStt) {
+    const buf = appState.audio && appState.audio.buffer;
+    audioStt.className = "ed-stt" + (buf ? "" : " w");
+    audioStt.lastChild.textContent = buf ? [formatClock(buf.duration), appState.audio.offset ? `${appState.audio.offset > 0 ? "+" : ""}${appState.audio.offset} s` : ""].filter(Boolean).join(" · ") : "…";
+    edDrawWave(edEl("ed-wave-thumb"), buf, true);
+  }
+  const bgStt = edEl("ed-bg-stt");
+  if (bgStt) {
+    const bg = appState.bgSettings;
+    bgStt.lastChild.textContent = bg.type ? `${tr("opacity")} ${bg.opacity}%` : "";
+    edDrawBgThumb();
+  }
+
+  // screens: small pictures, click to edit
+  const tiles = edEl("ed-screen-tiles");
+  if (tiles) {
+    tiles.textContent = "";
+    let n = 0;
+    for (const kind of ["intro", "outro"]) {
+      appState.cards[kind].forEach((c, i) => {
+        n++;
+        const b = document.createElement("button");
+        b.type = "button";
+        const on = edSel === "screen" && appState.cardEditing.list === kind && appState.cardEditing.index === i;
+        b.classList.toggle("sel", on);
+        const tile = document.createElement("span");
+        tile.className = "ed-tile " + (c.videoFile && !c.textEnabled ? "t-video" : c.template === "modern" ? "t-modern" : c.template === "cinematic" ? "t-cine" : "t-classic");
+        tile.textContent = c.videoFile && !c.textEnabled ? "▶" : (c.fields.title || "Aa").slice(0, 14);
+        const lab = document.createElement("span");
+        lab.textContent = `${tr(kind === "intro" ? "cardIntro" : "cardOutro")} ${i + 1}`;
+        b.title = `${lab.textContent} · ${cardDuration(c).toFixed(1)} s`;
+        b.append(tile, lab);
+        b.addEventListener("click", () => selectScreen(kind, i));
+        tiles.appendChild(b);
+      });
+    }
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "ed-add-tile";
+    const t = document.createElement("span");
+    t.className = "ed-tile";
+    t.textContent = "+";
+    const l = document.createElement("span");
+    l.textContent = tr("edAddScreen");
+    add.append(t, l);
+    add.title = l.textContent;
+    add.addEventListener("click", () => selectScreen(appState.cardEditing.list || "intro", -1));
+    tiles.appendChild(add);
+    edEl("ed-screen-count").textContent = n ? String(n) : "";
+  }
+
+  // summary
+  const sp = edSpan();
+  if (edEl("ed-sum-len")) {
+    const has = appState.isScoreLoaded;
+    edEl("ed-sum-len").textContent = has ? formatClock(sp.total) : "—";
+    edEl("ed-sum-notes").textContent = has ? String((engine.timedSteps || []).length) : "—";
+    const bars = has ? measureTable() : [];
+    edEl("ed-sum-bars").textContent = bars.length ? String(bars[bars.length - 1].num) : "—";
+    const resMap = { "720p": "720p", "1080p": "1080p", "2k": "2K", "4k": "4K" };
+    edEl("ed-sum-fmt").textContent = `${resMap[appState.resolution] || appState.resolution} · ${appState.aspect.replace("-", ":")}`;
+  }
+
+  edStructRows = edStructure();
+  renderOutline();
+  edBuildTimeline();
   try { drawCardStill(); } catch (_) { /* called before start-up reached the editor section */ }
 }
+
+/** Timeline: ruler, the video parts, the markers, the tempo strip (over the score part), the recording. */
+function edBuildTimeline() {
+  const lane = edEl("ed-video-track");
+  if (!lane) return;
+  const sp = edSpan();
+  const pct = (t) => `${(t / sp.total) * 100}%`;
+  lane.textContent = "";
+  if (!appState.musicFile) {
+    const e = document.createElement("span");
+    e.className = "ed-blk empty";
+    e.textContent = tr("noFile");
+    lane.appendChild(e);
+  } else {
+    let at = 0;
+    const add = (kind, i, c) => {
+      const d = cardDuration(c);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ed-blk screen";
+      b.classList.toggle("sel", edSel === "screen" && appState.cardEditing.list === kind && appState.cardEditing.index === i);
+      b.style.left = pct(at);
+      b.style.width = `calc(${pct(d)} - 2px)`;
+      b.textContent = `${tr(kind === "intro" ? "cardIntro" : "cardOutro")} ${i + 1} · ${d.toFixed(1)} s`;
+      b.title = b.textContent;
+      b.addEventListener("click", (e) => { e.stopPropagation(); selectScreen(kind, i); });
+      lane.appendChild(b);
+      at += d;
+    };
+    appState.cards.intro.forEach((c, i) => add("intro", i, c));
+    const sc = document.createElement("button");
+    sc.type = "button";
+    sc.className = "ed-blk" + (edSel === "score" ? " sel" : "");
+    sc.style.left = pct(sp.intro);
+    sc.style.width = `calc(${pct(sp.score)} - 2px)`;
+    const title = (appState.scoreMeta && appState.scoreMeta.title) || appState.musicFileName;
+    sc.textContent = appState.isScoreLoaded ? `${title} · ${formatClock(engine.totalDuration || 0)}` : appState.musicFileName;
+    sc.title = sc.textContent;
+    sc.addEventListener("click", (e) => { e.stopPropagation(); selectScore(); });
+    lane.appendChild(sc);
+    at = sp.intro + sp.score;
+    appState.cards.outro.forEach((c, i) => add("outro", i, c));
+  }
+
+  // ruler: a label every 1 / 2 / 5 / 10 / 15 / 30 / 60 … s, small ticks between
+  const ruler = edEl("ed-ruler");
+  ruler.textContent = "";
+  const width = ruler.clientWidth || 800;
+  const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+  const step = steps.find((s) => (sp.total / s) * 70 <= width) || 600;
+  for (let t = 0; t <= sp.total + 1e-6; t += step / 2) {
+    const s = document.createElement("span");
+    s.style.left = pct(t);
+    const major = Math.abs(t / step - Math.round(t / step)) < 1e-6;
+    if (major) s.textContent = edClock(t);
+    else s.className = "minor";
+    ruler.appendChild(s);
+  }
+  edEl("ed-tl-range").textContent = appState.musicFile ? `0:00 – ${edClock(sp.total)}` : "";
+
+  // markers: tempo words, repeats, diamonds (not crowded: one per ~4 % of the width)
+  const marks = edEl("ed-markers");
+  marks.textContent = "";
+  let last = -1;
+  for (const r of edStructRows) {
+    if (r.type === "start" || r.type === "end") continue;
+    if (r.ico === "⌒") continue;
+    const x = (sp.intro + r.t) / sp.total;
+    if (last >= 0 && x - last < 0.04) continue;
+    last = x;
+    const m = document.createElement("span");
+    m.className = "ed-mk" + (r.type === "diamond" ? " d" : "");
+    m.style.left = `${x * 100}%`;
+    m.textContent = r.name;
+    m.title = `${r.name} · ${formatClock(r.t)}`;
+    m.addEventListener("click", (e) => { e.stopPropagation(); selectScore(); seekTo(r.t); });
+    marks.appendChild(m);
+  }
+
+  // the tempo strip lies under the score part
+  const tempoSpan = edEl("ed-tempo-span");
+  tempoSpan.style.left = pct(sp.intro);
+  tempoSpan.style.width = pct(sp.score);
+
+  // the recording, where it plays
+  const wave = edEl("ed-wave");
+  const buf = appState.audio && appState.audio.buffer;
+  wave.style.display = buf ? "block" : "none";
+  if (buf) {
+    const off = Number(appState.audio.offset) || 0;
+    wave.style.left = pct(sp.intro + Math.max(0, off));
+    wave.style.width = pct(Math.max(0.1, buf.duration - Math.max(0, -off)));
+    requestAnimationFrame(() => edDrawWave(wave, buf, false));
+  }
+  edMovePlayhead();
+}
+
+/** Peaks of the recording: a thin waveform (the timeline) or a small one (its file picture). */
+function edDrawWave(canvas, buf, thumb) {
+  if (!canvas) return;
+  const w = thumb ? 96 : Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1)));
+  const h = thumb ? 60 : Math.max(1, Math.round(canvas.clientHeight * (window.devicePixelRatio || 1)));
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const g = canvas.getContext("2d");
+  g.clearRect(0, 0, w, h);
+  if (!buf) return;
+  const data = buf.getChannelData(0);
+  const per = Math.max(1, Math.floor(data.length / w));
+  g.fillStyle = thumb ? "#8A909B" : getComputedStyle(document.body).getPropertyValue("--f").trim() || "#8A909B";
+  for (let x = 0; x < w; x++) {
+    let peak = 0;
+    const from = x * per;
+    for (let i = from; i < from + per; i += 16) { const v = Math.abs(data[i] || 0); if (v > peak) peak = v; }
+    const bh = Math.max(1, peak * h * 0.9);
+    g.fillRect(x, (h - bh) / 2, thumb ? 1 : 1, bh);
+  }
+}
+function edDrawBgThumb() {
+  const c = edEl("ed-bg-thumb");
+  if (!c) return;
+  const g = c.getContext("2d");
+  g.fillStyle = "#0B0C0F";
+  g.fillRect(0, 0, c.width, c.height);
+  const src = appState.bgSettings.type === "video" ? bgStageVideo : bgStageImg;
+  try {
+    const w = src.videoWidth || src.naturalWidth, h = src.videoHeight || src.naturalHeight;
+    if (w && h) {
+      const k = Math.max(c.width / w, c.height / h);
+      g.drawImage(src, (c.width - w * k) / 2, (c.height - h * k) / 2, w * k, h * k);
+    }
+  } catch (_) { /* not loaded yet */ }
+}
+
+/** Playhead on the timeline, transport (play, bar, tempo) and the current row of the structure. */
+var edTickAt = 0;
+function edMovePlayhead() {
+  const ph = edEl("ed-phl");
+  if (!ph) return;
+  const sp = edSpan();
+  const t = appState.isScoreLoaded ? engine.getTime() : 0;
+  ph.style.left = `${((sp.intro + t) / sp.total) * 100}%`;
+  ph.style.display = appState.isScoreLoaded ? "block" : "none";
+}
+function edTick() {
+  requestAnimationFrame(edTick);
+  if (document.body.dataset.page !== "3") return;
+  const now = performance.now();
+  if (now - edTickAt < 80) return;
+  edTickAt = now;
+  edMovePlayhead();
+  const play = edEl("play-btn");
+  play.classList.toggle("is-playing", !!engine.isPlaying);
+  if (!appState.isScoreLoaded) return;
+  const t = engine.getTime();
+  const bars = measureTable();
+  const n = edBarAt(t);
+  edEl("ed-chip-bar").textContent = n !== null && bars.length ? tr("edBarOf", { n, m: bars[bars.length - 1].num }) : "";
+  const bpm = engine.tempoAt(t);
+  edEl("ed-chip-bpm").textContent = Number.isFinite(bpm) ? `♩ ${Math.round(bpm)}` : "";
+  edMarkOutline(false);
+}
+requestAnimationFrame(edTick);
+// the waveform and ruler follow the window width
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(() => { drawTempoCurve(); edBuildTimeline(); }).observe($("ed-tk"));
+}
+// click on the timeline: jump there (in a screen: select it)
+$("ed-tk").addEventListener("click", (e) => {
+  if (e.target.closest("#diamond-track, .ed-blk, .ed-mk") || !appState.isScoreLoaded) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  const sp = edSpan();
+  const t = ((e.clientX - r.left) / r.width) * sp.total;
+  if (t < sp.intro || t > sp.intro + sp.score) return;
+  selectScore();
+  seekTo(t - sp.intro);
+});
 
 /** Screens tab: the screen being edited, as a still on the stage (its text at full strength). Nothing is drawn
  *  while its preview plays, or when the screen has no text. */
@@ -3701,23 +4071,194 @@ function drawCardStill() {
 }
 $("card-editor").addEventListener("input", () => requestAnimationFrame(drawCardStill));
 
-// left panel: Project / Screens / Presets. The Screens tab puts the screens stage over the monitor.
+// ---- selection: the score or a screen ----
+function edApplySelection() {
+  const scr = edSel === "screen";
+  $("ed-insp-score").hidden = scr;
+  $("ed-insp-screen").hidden = !scr;
+  if (!scr) stopCardPreview();
+  document.body.classList.toggle("ed-show-stage", scr);
+  $("music-drop-zone-wrap").classList.toggle("sel", !scr && !!appState.musicFile);
+  const name = $("ed-insp-name");
+  name.setAttribute("data-i18n", scr ? "tabScreens" : "edScore");
+  name.textContent = tr(scr ? "tabScreens" : "edScore");
+  $("ed-insp-ico").firstElementChild.setAttribute("href", scr ? "#i-film" : "#i-score");
+  const mode = $("ed-monitor-mode");
+  if (scr) mode.setAttribute("data-i18n", "tabScreens");
+  else mode.removeAttribute("data-i18n");
+  mode.textContent = scr ? tr("tabScreens") : "";
+  requestAnimationFrame(refitViewports);
+  refreshEditorChrome();
+}
+function selectScore() {
+  if (edSel === "score") return;
+  edSel = "score";
+  edApplySelection();
+}
+function selectScreen(kind, i) {
+  edSel = "screen";
+  appState.cardEditing = { list: kind, index: i };
+  refreshCardEditor();
+  edApplySelection();
+}
+
+// ---- left panel: Project / Structure / Presets ----
 const edLeftTabs = $$(".ed-tab");
 const edLeftPanes = $$(".ed-pane");
 function showLeftTab(name) {
   edLeftTabs.forEach((t) => t.classList.toggle("active", t.dataset.left === name));
   edLeftPanes.forEach((p) => p.classList.toggle("active", p.dataset.leftPane === name));
-  const stage = name === "screens";
-  if (!stage) stopCardPreview();
-  document.body.classList.toggle("ed-show-stage", stage);
-  const mode = $("ed-monitor-mode");
-  if (stage) mode.setAttribute("data-i18n", "tabScreens");
-  else mode.removeAttribute("data-i18n");
-  mode.textContent = stage ? tr("tabScreens") : "";
-  requestAnimationFrame(refitViewports);
-  drawCardStill();
+  if (name === "structure") renderOutline();
+  if (name === "presets") renderLookList();
 }
 edLeftTabs.forEach((t) => t.addEventListener("click", () => showLeftTab(t.dataset.left)));
+$("ed-add-screen").addEventListener("click", () => selectScreen(appState.cardEditing.list || "intro", -1));
+// a loaded score: the item selects it; "Change" opens the file picker
+$("music-loaded-state").addEventListener("click", (e) => { if (!e.target.closest("#lbl-change-file-text")) selectScore(); });
+$("lbl-change-file-text").addEventListener("click", (e) => { e.stopPropagation(); edOpenScore(); });
+
+// structure: filter, go to bar
+$$("#ed-filter button").forEach((b) => b.addEventListener("click", () => {
+  edOutlineFilter = b.dataset.f;
+  $$("#ed-filter button").forEach((x) => x.classList.toggle("on", x === b));
+  renderOutline();
+}));
+$("ed-goto").addEventListener("change", (e) => {
+  if (!appState.isScoreLoaded) return;
+  const n = Math.round(Number(e.target.value));
+  const m = measureTable().find((x) => x.num === n);
+  if (!m) { toast(tr("edNoSuchBar", { n })); return; }
+  selectScore();
+  seekTo(edTimeAtWrittenBeat(m.beat));
+});
+
+// presets: screen templates add a screen of that kind; own look templates apply with one click
+$$("#ed-tpl-tiles button").forEach((b) => b.addEventListener("click", () => {
+  if (!appState.musicFile) return;
+  const kind = appState.cardEditing.list || "intro";
+  const c = newCard(kind, "text");
+  c.template = b.dataset.template;
+  appState.cardEditing = { list: kind, index: -1 };
+  edSel = "screen";
+  addCard(c);
+  edApplySelection();
+}));
+function renderLookList() {
+  const box = $("ed-look-list");
+  box.textContent = "";
+  const list = loadTemplates();
+  if (!list.length) {
+    const p = document.createElement("div");
+    p.className = "ed-look-empty";
+    p.textContent = tr("tplEmpty");
+    box.appendChild(p);
+    return;
+  }
+  list.forEach((t, i) => {
+    const b = document.createElement("div");
+    b.className = "ed-look";
+    b.tabIndex = 0;
+    b.setAttribute("role", "button");
+    b.innerHTML = '<svg class="ic"><use href="#i-star" /></svg>';
+    const txt = document.createElement("span");
+    txt.textContent = t.name;
+    const sm = document.createElement("small");
+    const l = t.look || {};
+    sm.textContent = [normalizeHex(l.activeColor) || "", l.zoom ? `${l.zoom}%` : "", l.animTheme ? tr(l.animTheme === "dark" ? "themeDark" : "themeLight") : ""].filter(Boolean).join(" · ");
+    txt.appendChild(sm);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "ed-look-del";
+    del.textContent = "×";
+    del.title = tr("tplDelete");
+    del.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const all = loadTemplates();
+      all.splice(i, 1);
+      storeTemplates(all);
+      renderLookList();
+    });
+    const use = () => { applyLook(t.look); toast(tr("tplApplied", { name: t.name })); };
+    b.addEventListener("click", use);
+    b.addEventListener("keydown", (e) => { if (e.key === "Enter") use(); });
+    b.append(txt, del);
+    box.appendChild(b);
+  });
+}
+$("template-save").addEventListener("click", () => setTimeout(renderLookList, 0));
+templateModal.addEventListener("click", () => setTimeout(renderLookList, 0));
+
+// ---- top bar: menus, title, undo / redo, settings ----
+const edMenus = $$(".ed-mi");
+function closeEdMenus() { edMenus.forEach((m) => m.classList.remove("open")); }
+edMenus.forEach((m) => {
+  const btn = m.querySelector(".ed-mb");
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const was = m.classList.contains("open");
+    closeEdMenus();
+    $("ed-pop").classList.remove("open");
+    m.classList.toggle("open", !was);
+  });
+  btn.addEventListener("mouseenter", () => {
+    if (edMenus.some((x) => x.classList.contains("open")) && !m.classList.contains("open")) { closeEdMenus(); m.classList.add("open"); }
+  });
+  m.querySelector(".ed-dd").addEventListener("click", (e) => { if (e.target.closest("button")) closeEdMenus(); });
+});
+$("ed-cog").addEventListener("click", (e) => {
+  e.stopPropagation();
+  closeEdMenus();
+  $("ed-pop").classList.toggle("open");
+});
+document.addEventListener("mousedown", (e) => {
+  if (!e.target.closest(".ed-mi")) closeEdMenus();
+  if (!e.target.closest(".ed-cog-wrap") && !e.target.closest(".lang-menu")) $("ed-pop").classList.remove("open");
+});
+function edOpenScore() { if (!appState.rendering) fileInput.click(); }
+$("ed-m-open").addEventListener("click", edOpenScore);
+$("ed-m-render").addEventListener("click", () => $("to-page4").click());
+$("ed-m-fullq").addEventListener("click", () => $("to-page4").click());
+$("ed-q-full").addEventListener("click", () => $("to-page4").click());
+$("ed-m-undo").addEventListener("click", () => undoStep(-1));
+$("ed-m-redo").addEventListener("click", () => undoStep(1));
+$("ed-undo").addEventListener("click", () => undoStep(-1));
+$("ed-redo").addEventListener("click", () => undoStep(1));
+$("ed-m-diamond").addEventListener("click", () => addDiamondBtn.click());
+$("ed-m-tempolist").addEventListener("click", () => tempoListBtn.click());
+$("ed-m-dark").addEventListener("click", () => setAppTheme("dark"));
+$("ed-m-light").addEventListener("click", () => setAppTheme("light"));
+$("ed-m-play").addEventListener("click", () => playBtn.click());
+$("ed-m-reset").addEventListener("click", () => resetBtn.click());
+$("ed-m-update").addEventListener("click", (e) => { if (!e.target.closest("#app-version")) checkForUpdates(tr, { manual: true }); });
+function toggleEdFull(on) {
+  document.body.classList.toggle("ed-full", on === undefined ? !document.body.classList.contains("ed-full") : on);
+  requestAnimationFrame(refitViewports);
+}
+$("ed-m-full").addEventListener("click", () => toggleEdFull());
+$("ed-full").addEventListener("click", () => toggleEdFull());
+document.addEventListener("keydown", (e) => {
+  if (isDialogOpen() || isTypingTarget(e.target) || e.altKey) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); edOpenScore(); return; }
+  if (e.ctrlKey || e.metaKey) return;
+  if (e.key === "Escape") { closeEdMenus(); $("ed-pop").classList.remove("open"); if (document.body.classList.contains("ed-full")) toggleEdFull(false); return; }
+  if (e.key.toLowerCase() === "f" && currentPage === 3 && !e.repeat) toggleEdFull();
+});
+$("ed-sum-format").addEventListener("click", () => {
+  selectScore();
+  const sec = $("ed-sec-format");
+  sec.open = true;
+  sec.scrollIntoView({ block: "start", behavior: "smooth" });
+});
+// unsaved changes: the dot and the hint beside the title
+setInterval(() => {
+  const dirty = currentPage === 3 && !appState.rendering && isProjectDirty();
+  $("ed-dirty-dot").hidden = !dirty;
+  $("ed-dirty-text").hidden = !dirty;
+}, 500);
+
+// transport: previous / next note
+$("ed-prev").addEventListener("click", () => { if (appState.isScoreLoaded) seekTo(engine.getNeighbourStepTime(engine.getTime(), -1)); });
+$("ed-next").addEventListener("click", () => { if (appState.isScoreLoaded) seekTo(engine.getNeighbourStepTime(engine.getTime(), 1)); });
 
 // start screen: the big button opens the score file picker
 $("ed-welcome-open").addEventListener("click", () => fileInput.click());
@@ -3729,7 +4270,7 @@ $("ed-render-window").addEventListener("mousedown", (e) => {
 });
 
 // inspector sections: the open / closed state is remembered
-const ED_SECTIONS_KEY = "eqo.edSections";
+const ED_SECTIONS_KEY = "eqo.edSections2";
 const edSections = $$(".ed-sec");
 try {
   const saved = JSON.parse(localStorage.getItem(ED_SECTIONS_KEY) || "null");
