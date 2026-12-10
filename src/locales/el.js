@@ -312,5 +312,12 @@ export default {
   tgFog: "Ομίχλη",
   tgEmbers: "Σπινθήρες",
   appearance: "Εμφάνιση",
-  uiSounds: "Ήχοι διεπαφής"
+  uiSounds: "Ήχοι διεπαφής",
+  // 1.1.3 editor
+  edProject: "Έργο",
+  edPresets: "Έτοιμα",
+  edMonitor: "Οθόνη",
+  edRender: "Απόδοση",
+  edVideoTrack: "Βίντεο",
+  edWelcome: "Επιλέξτε μια παρτιτούρα MusicXML ή σύρετέ την εδώ — ή ανοίξτε ένα αποθηκευμένο έργο από τον πίνακα «Έργο»."
 };

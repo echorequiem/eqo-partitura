@@ -312,5 +312,12 @@ export default {
   tgFog: "Brume",
   tgEmbers: "Braises",
   appearance: "Apparence",
-  uiSounds: "Sons de l’interface"
+  uiSounds: "Sons de l’interface",
+  // 1.1.3 editor
+  edProject: "Projet",
+  edPresets: "Préréglages",
+  edMonitor: "Moniteur",
+  edRender: "Rendu",
+  edVideoTrack: "Vidéo",
+  edWelcome: "Choisissez une partition MusicXML ou déposez-la ici — ou ouvrez un projet enregistré dans le panneau Projet."
 };

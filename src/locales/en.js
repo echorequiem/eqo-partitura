@@ -312,5 +312,12 @@ export default {
   tgFog: "Haze",
   tgEmbers: "Embers",
   appearance: "Appearance",
-  uiSounds: "Interface sounds"
+  uiSounds: "Interface sounds",
+  // 1.1.3 editor
+  edProject: "Project",
+  edPresets: "Presets",
+  edMonitor: "Monitor",
+  edRender: "Render",
+  edVideoTrack: "Video",
+  edWelcome: "Choose a MusicXML score or drop it here — or open a saved project in the Project panel."
 };

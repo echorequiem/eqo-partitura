@@ -312,5 +312,12 @@ export default {
   tgFog: "ضباب",
   tgEmbers: "شرر",
   appearance: "المظهر",
-  uiSounds: "أصوات الواجهة"
+  uiSounds: "أصوات الواجهة",
+  // 1.1.3 editor
+  edProject: "المشروع",
+  edPresets: "إعدادات جاهزة",
+  edMonitor: "الشاشة",
+  edRender: "تصيير",
+  edVideoTrack: "الفيديو",
+  edWelcome: "اختر مدوّنة MusicXML أو أفلتها هنا، أو افتح مشروعًا محفوظًا من لوحة «المشروع»."
 };

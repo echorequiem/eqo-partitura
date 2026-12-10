@@ -312,5 +312,12 @@ export default {
   tgFog: "Sương mờ",
   tgEmbers: "Tàn lửa",
   appearance: "Giao diện",
-  uiSounds: "Âm thanh giao diện"
+  uiSounds: "Âm thanh giao diện",
+  // 1.1.3 editor
+  edProject: "Dự án",
+  edPresets: "Mẫu có sẵn",
+  edMonitor: "Màn hình",
+  edRender: "Kết xuất",
+  edVideoTrack: "Video",
+  edWelcome: "Chọn một bản nhạc MusicXML hoặc thả vào đây — hoặc mở một dự án đã lưu trong bảng Dự án."
 };

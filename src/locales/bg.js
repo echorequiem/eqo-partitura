@@ -312,5 +312,12 @@ export default {
   tgFog: "Мъгла",
   tgEmbers: "Искри",
   appearance: "Външен вид",
-  uiSounds: "Звуци на интерфейса"
+  uiSounds: "Звуци на интерфейса",
+  // 1.1.3 editor
+  edProject: "Проект",
+  edPresets: "Шаблони",
+  edMonitor: "Монитор",
+  edRender: "Рендиране",
+  edVideoTrack: "Видео",
+  edWelcome: "Изберете партитура MusicXML или я пуснете тук – или отворете запазен проект от панела „Проект“."
 };

@@ -312,5 +312,12 @@ export default {
   tgFog: "Kabut",
   tgEmbers: "Percikan",
   appearance: "Tampilan",
-  uiSounds: "Suara antarmuka"
+  uiSounds: "Suara antarmuka",
+  // 1.1.3 editor
+  edProject: "Proyek",
+  edPresets: "Preset",
+  edMonitor: "Monitor",
+  edRender: "Render",
+  edVideoTrack: "Video",
+  edWelcome: "Pilih partitur MusicXML atau letakkan di sini — atau buka proyek tersimpan di panel Proyek."
 };

@@ -65,7 +65,7 @@ if (!app.isPackaged && process.env.ECHO_E2E_USER_DATA) {
 function migrateOldProfile() {
   const now = app.getPath("userData");
   if (fs.existsSync(now)) return;
-  for (const name of ["Partitura", "Echo Notes"]) {
+  for (const name of ["Eqo Partitura", "Partitura", "Echo Notes"]) { // 1.1.3 trial: starts from a copy of the installed app's settings
     try {
       const old = path.join(app.getPath("appData"), name);
       if (fs.existsSync(old)) { fs.cpSync(old, now, { recursive: true, errorOnExist: false }); return; }
@@ -151,7 +151,8 @@ function resolveWindowIcon() {
   return fs.existsSync(p) ? p : undefined;
 }
 
-const APP_ID = "com.echomasterworks.eqopartitura";
+// 1.1.3 trial: its own id, profile and lock, so it runs beside the installed app and never touches it
+const APP_ID = "com.echomasterworks.eqopartitura.trial113";
 
 /**
  * Windows takes the taskbar icon from the Start-menu shortcut that carries the app's ID, not from the window. A
@@ -160,6 +161,7 @@ const APP_ID = "com.echomasterworks.eqopartitura";
  * its icon. A shortcut whose target still exists (e.g. the installed app's) is left alone.
  */
 function repairStartMenuShortcut() {
+  return; // 1.1.3 trial: the Start menu shortcut belongs to the installed app — leave it alone
   if (process.platform !== "win32" || !app.isPackaged) return;
   const launcher = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
   const lnk = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", "Eqo Partitura.lnk");

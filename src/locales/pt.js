@@ -312,5 +312,12 @@ export default {
   tgFog: "Névoa",
   tgEmbers: "Faíscas",
   appearance: "Aparência",
-  uiSounds: "Sons da interface"
+  uiSounds: "Sons da interface",
+  // 1.1.3 editor
+  edProject: "Projeto",
+  edPresets: "Predefinições",
+  edMonitor: "Monitor",
+  edRender: "Renderizar",
+  edVideoTrack: "Vídeo",
+  edWelcome: "Escolha uma partitura MusicXML ou solte-a aqui — ou abra um projeto salvo no painel Projeto."
 };

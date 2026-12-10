@@ -312,5 +312,12 @@ export default {
   tgFog: "Bruma",
   tgEmbers: "Chispas",
   appearance: "Apariencia",
-  uiSounds: "Sonidos de la interfaz"
+  uiSounds: "Sonidos de la interfaz",
+  // 1.1.3 editor
+  edProject: "Proyecto",
+  edPresets: "Preajustes",
+  edMonitor: "Monitor",
+  edRender: "Renderizar",
+  edVideoTrack: "Vídeo",
+  edWelcome: "Elige una partitura MusicXML o suéltala aquí, o abre un proyecto guardado en el panel Proyecto."
 };

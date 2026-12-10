@@ -312,5 +312,12 @@ export default {
   tgFog: "Izmaglica",
   tgEmbers: "Iskre",
   appearance: "Izgled",
-  uiSounds: "Zvukovi sučelja"
+  uiSounds: "Zvukovi sučelja",
+  // 1.1.3 editor
+  edProject: "Projekt",
+  edPresets: "Predlošci",
+  edMonitor: "Monitor",
+  edRender: "Renderiraj",
+  edVideoTrack: "Video",
+  edWelcome: "Odaberite MusicXML partituru ili je povucite ovamo – ili otvorite spremljeni projekt na ploči Projekt."
 };

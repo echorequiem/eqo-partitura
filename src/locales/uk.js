@@ -312,5 +312,12 @@ export default {
   tgFog: "Серпанок",
   tgEmbers: "Іскри",
   appearance: "Вигляд",
-  uiSounds: "Звуки інтерфейсу"
+  uiSounds: "Звуки інтерфейсу",
+  // 1.1.3 editor
+  edProject: "Проєкт",
+  edPresets: "Пресети",
+  edMonitor: "Монітор",
+  edRender: "Рендер",
+  edVideoTrack: "Відео",
+  edWelcome: "Виберіть партитуру MusicXML або перетягніть її сюди — чи відкрийте збережений проєкт на панелі «Проєкт»."
 };

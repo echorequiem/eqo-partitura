@@ -312,5 +312,12 @@ export default {
   tgFog: "مه",
   tgEmbers: "جرقه‌ها",
   appearance: "ظاهر",
-  uiSounds: "صداهای رابط"
+  uiSounds: "صداهای رابط",
+  // 1.1.3 editor
+  edProject: "پروژه",
+  edPresets: "پیش‌تنظیم‌ها",
+  edMonitor: "نمایشگر",
+  edRender: "رندر",
+  edVideoTrack: "ویدیو",
+  edWelcome: "یک پارتیتور MusicXML انتخاب کنید یا آن را اینجا رها کنید، یا یک پروژهٔ ذخیره‌شده را از پنل «پروژه» باز کنید."
 };

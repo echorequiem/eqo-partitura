@@ -312,5 +312,12 @@ export default {
   tgFog: "אובך",
   tgEmbers: "ניצוצות",
   appearance: "מראה",
-  uiSounds: "צלילי ממשק"
+  uiSounds: "צלילי ממשק",
+  // 1.1.3 editor
+  edProject: "פרויקט",
+  edPresets: "הגדרות מוכנות",
+  edMonitor: "מוניטור",
+  edRender: "רינדור",
+  edVideoTrack: "וידאו",
+  edWelcome: "בחרו תווים בפורמט MusicXML או גררו אותם לכאן, או פתחו פרויקט שמור בחלונית „פרויקט”."
 };

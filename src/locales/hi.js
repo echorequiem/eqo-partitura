@@ -312,5 +312,12 @@ export default {
   tgFog: "धुंध",
   tgEmbers: "चिंगारियाँ",
   appearance: "रूप",
-  uiSounds: "इंटरफ़ेस ध्वनियाँ"
+  uiSounds: "इंटरफ़ेस ध्वनियाँ",
+  // 1.1.3 editor
+  edProject: "प्रोजेक्ट",
+  edPresets: "प्रीसेट",
+  edMonitor: "मॉनिटर",
+  edRender: "रेंडर",
+  edVideoTrack: "वीडियो",
+  edWelcome: "कोई MusicXML स्कोर चुनें या उसे यहाँ छोड़ें — या “प्रोजेक्ट” पैनल से कोई सहेजा गया प्रोजेक्ट खोलें।"
 };

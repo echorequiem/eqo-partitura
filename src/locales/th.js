@@ -312,5 +312,12 @@ export default {
   tgFog: "หมอก",
   tgEmbers: "ประกายไฟ",
   appearance: "หน้าตา",
-  uiSounds: "เสียงอินเทอร์เฟซ"
+  uiSounds: "เสียงอินเทอร์เฟซ",
+  // 1.1.3 editor
+  edProject: "โปรเจกต์",
+  edPresets: "พรีเซ็ต",
+  edMonitor: "จอแสดงผล",
+  edRender: "เรนเดอร์",
+  edVideoTrack: "วิดีโอ",
+  edWelcome: "เลือกโน้ตเพลง MusicXML หรือลากมาวางที่นี่ หรือเปิดโปรเจกต์ที่บันทึกไว้จากแผง “โปรเจกต์”"
 };

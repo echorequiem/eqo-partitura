@@ -312,5 +312,12 @@ export default {
   tgFog: "Rūkas",
   tgEmbers: "Žiežirbos",
   appearance: "Išvaizda",
-  uiSounds: "Sąsajos garsai"
+  uiSounds: "Sąsajos garsai",
+  // 1.1.3 editor
+  edProject: "Projektas",
+  edPresets: "Šablonai",
+  edMonitor: "Monitorius",
+  edRender: "Atvaizduoti",
+  edVideoTrack: "Vaizdo įrašas",
+  edWelcome: "Pasirinkite MusicXML partitūrą arba nutempkite ją čia – arba atidarykite išsaugotą projektą skydelyje „Projektas“."
 };

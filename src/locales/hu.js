@@ -312,5 +312,12 @@ export default {
   tgFog: "Pára",
   tgEmbers: "Szikrák",
   appearance: "Megjelenés",
-  uiSounds: "Felületi hangok"
+  uiSounds: "Felületi hangok",
+  // 1.1.3 editor
+  edProject: "Projekt",
+  edPresets: "Sablonok",
+  edMonitor: "Monitor",
+  edRender: "Renderelés",
+  edVideoTrack: "Videó",
+  edWelcome: "Válasszon egy MusicXML-kottát, vagy húzza ide – esetleg nyisson meg egy mentett projektet a Projekt panelen."
 };

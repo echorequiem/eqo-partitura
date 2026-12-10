@@ -3,6 +3,24 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.3] - trial build (not released)
+
+### Changed
+- **One editor window instead of five pages:** a top bar (score name, save, strip image, theme, language, Render),
+  a left panel with three tabs (Project: score, music and background files, saved projects · Intro / Outro ·
+  Presets: colour pairs, saved colours, background patterns, look templates), the monitor with the player in the
+  middle, every setting of the video on the right in folding sections (video format, glow colour, view,
+  background, timing, music, video info), and a timeline at the bottom: the parts of the video (intro screens ·
+  score · outro screens, as long as they last) over the tempo map with its diamonds.
+- **Start screen in the monitor** while nothing is open; choosing or dropping a score (or opening a saved
+  project) lays it out in the editor at once.
+- **Render window:** the full-quality preview and the export open over the editor and close back to it.
+- **Intro / Outro tab:** the screen being edited is shown as a still on the monitor.
+- **Inter** for text and numbers (equal-width digits, open zero); Noto for Japanese and Chinese.
+- Trial build: its own name and profile ("Eqo Partitura 1.1.3", portable exe only, no Start-menu shortcut), so it
+  runs beside the installed app without touching it; it starts from a copy of the installed app's settings and
+  uses the same saved projects.
+
 ## [1.1.2] - 2026-12-08
 
 ### Added

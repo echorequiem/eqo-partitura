@@ -312,5 +312,12 @@ export default {
   tgFog: "Kabus",
   tgEmbers: "Percikan",
   appearance: "Rupa",
-  uiSounds: "Bunyi antara muka"
+  uiSounds: "Bunyi antara muka",
+  // 1.1.3 editor
+  edProject: "Projek",
+  edPresets: "Praset",
+  edMonitor: "Monitor",
+  edRender: "Render",
+  edVideoTrack: "Video",
+  edWelcome: "Pilih skor MusicXML atau lepaskan di sini — atau buka projek yang disimpan dalam panel Projek."
 };

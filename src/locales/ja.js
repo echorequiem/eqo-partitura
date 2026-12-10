@@ -312,5 +312,12 @@ export default {
   tgFog: "もや",
   tgEmbers: "火の粉",
   appearance: "外観",
-  uiSounds: "インターフェース音"
+  uiSounds: "インターフェース音",
+  // 1.1.3 editor
+  edProject: "プロジェクト",
+  edPresets: "プリセット",
+  edMonitor: "モニター",
+  edRender: "レンダリング",
+  edVideoTrack: "ビデオ",
+  edWelcome: "MusicXML の楽譜を選ぶか、ここにドロップしてください。保存したプロジェクトは「プロジェクト」パネルから開けます。"
 };

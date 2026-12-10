@@ -312,5 +312,12 @@ export default {
   tgFog: "안개",
   tgEmbers: "불티",
   appearance: "모양",
-  uiSounds: "인터페이스 소리"
+  uiSounds: "인터페이스 소리",
+  // 1.1.3 editor
+  edProject: "프로젝트",
+  edPresets: "프리셋",
+  edMonitor: "모니터",
+  edRender: "렌더",
+  edVideoTrack: "비디오",
+  edWelcome: "MusicXML 악보를 선택하거나 여기에 끌어다 놓으세요. 저장된 프로젝트는 ‘프로젝트’ 패널에서 열 수 있습니다."
 };

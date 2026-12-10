@@ -312,5 +312,12 @@ export default {
   tgFog: "Sis efekti",
   tgEmbers: "Kıvılcım efekti",
   appearance: "Görünüm",
-  uiSounds: "Arayüz sesleri"
+  uiSounds: "Arayüz sesleri",
+  // 1.1.3 editor
+  edProject: "Proje",
+  edPresets: "Hazırlar",
+  edMonitor: "Monitör",
+  edRender: "Render",
+  edVideoTrack: "Video",
+  edWelcome: "Bir MusicXML partisyonu seçin veya buraya bırakın; kayıtlı bir projeyi Proje panelinden açabilirsiniz."
 };

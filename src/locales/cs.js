@@ -312,5 +312,12 @@ export default {
   tgFog: "Opar",
   tgEmbers: "Jiskry",
   appearance: "Vzhled",
-  uiSounds: "Zvuky rozhraní"
+  uiSounds: "Zvuky rozhraní",
+  // 1.1.3 editor
+  edProject: "Projekt",
+  edPresets: "Předvolby",
+  edMonitor: "Monitor",
+  edRender: "Vykreslit",
+  edVideoTrack: "Video",
+  edWelcome: "Vyberte partituru MusicXML nebo ji sem přetáhněte, případně otevřete uložený projekt v panelu Projekt."
 };

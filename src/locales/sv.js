@@ -312,5 +312,12 @@ export default {
   tgFog: "Dis",
   tgEmbers: "Gnistor",
   appearance: "Utseende",
-  uiSounds: "Gränssnittsljud"
+  uiSounds: "Gränssnittsljud",
+  // 1.1.3 editor
+  edProject: "Projekt",
+  edPresets: "Förval",
+  edMonitor: "Monitor",
+  edRender: "Rendera",
+  edVideoTrack: "Video",
+  edWelcome: "Välj ett MusicXML-partitur eller släpp det här – eller öppna ett sparat projekt i panelen Projekt."
 };

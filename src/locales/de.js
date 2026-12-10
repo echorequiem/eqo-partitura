@@ -312,5 +312,12 @@ export default {
   tgFog: "Dunst",
   tgEmbers: "Funken",
   appearance: "Darstellung",
-  uiSounds: "Oberflächenklänge"
+  uiSounds: "Oberflächenklänge",
+  // 1.1.3 editor
+  edProject: "Projekt",
+  edPresets: "Vorlagen",
+  edMonitor: "Monitor",
+  edRender: "Rendern",
+  edVideoTrack: "Video",
+  edWelcome: "Wählen Sie eine MusicXML-Partitur oder ziehen Sie sie hierher – oder öffnen Sie ein gespeichertes Projekt im Bereich „Projekt“."
 };

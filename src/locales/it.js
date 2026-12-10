@@ -312,5 +312,12 @@ export default {
   tgFog: "Foschia",
   tgEmbers: "Scintille",
   appearance: "Aspetto",
-  uiSounds: "Suoni dell’interfaccia"
+  uiSounds: "Suoni dell’interfaccia",
+  // 1.1.3 editor
+  edProject: "Progetto",
+  edPresets: "Preset",
+  edMonitor: "Monitor",
+  edRender: "Rendering",
+  edVideoTrack: "Video",
+  edWelcome: "Scegli una partitura MusicXML o trascinala qui, oppure apri un progetto salvato nel pannello Progetto."
 };

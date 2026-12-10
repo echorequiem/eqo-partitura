@@ -312,5 +312,12 @@ export default {
   tgFog: "Nevel",
   tgEmbers: "Vonken",
   appearance: "Uiterlijk",
-  uiSounds: "Interfacegeluiden"
+  uiSounds: "Interfacegeluiden",
+  // 1.1.3 editor
+  edProject: "Project",
+  edPresets: "Presets",
+  edMonitor: "Monitor",
+  edRender: "Renderen",
+  edVideoTrack: "Video",
+  edWelcome: "Kies een MusicXML-partituur of sleep hem hierheen, of open een opgeslagen project in het paneel Project."
 };

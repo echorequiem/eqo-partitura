@@ -312,5 +312,12 @@ export default {
   tgFog: "Meglica",
   tgEmbers: "Iskre",
   appearance: "Videz",
-  uiSounds: "Zvoki vmesnika"
+  uiSounds: "Zvoki vmesnika",
+  // 1.1.3 editor
+  edProject: "Projekt",
+  edPresets: "Predloge",
+  edMonitor: "Monitor",
+  edRender: "Upodobi",
+  edVideoTrack: "Video",
+  edWelcome: "Izberite partituro MusicXML ali jo povlecite sem – ali pa odprite shranjen projekt na plošči Projekt."
 };

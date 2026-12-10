@@ -312,5 +312,12 @@ export default {
   tgFog: "Mgiełka",
   tgEmbers: "Iskry",
   appearance: "Wygląd",
-  uiSounds: "Dźwięki interfejsu"
+  uiSounds: "Dźwięki interfejsu",
+  // 1.1.3 editor
+  edProject: "Projekt",
+  edPresets: "Gotowe ustawienia",
+  edMonitor: "Monitor",
+  edRender: "Renderuj",
+  edVideoTrack: "Wideo",
+  edWelcome: "Wybierz partyturę MusicXML lub upuść ją tutaj albo otwórz zapisany projekt w panelu Projekt."
 };

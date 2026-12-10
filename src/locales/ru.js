@@ -312,5 +312,12 @@ export default {
   tgFog: "Дымка",
   tgEmbers: "Искры",
   appearance: "Оформление",
-  uiSounds: "Звуки интерфейса"
+  uiSounds: "Звуки интерфейса",
+  // 1.1.3 editor
+  edProject: "Проект",
+  edPresets: "Пресеты",
+  edMonitor: "Монитор",
+  edRender: "Рендер",
+  edVideoTrack: "Видео",
+  edWelcome: "Выберите партитуру MusicXML или перетащите её сюда — или откройте сохранённый проект на панели «Проект»."
 };

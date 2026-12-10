@@ -312,5 +312,12 @@ export default {
   tgFog: "Migla",
   tgEmbers: "Dzirksteles",
   appearance: "Izskats",
-  uiSounds: "Saskarnes skaņas"
+  uiSounds: "Saskarnes skaņas",
+  // 1.1.3 editor
+  edProject: "Projekts",
+  edPresets: "Sagataves",
+  edMonitor: "Monitors",
+  edRender: "Renderēt",
+  edVideoTrack: "Video",
+  edWelcome: "Izvēlieties MusicXML partitūru vai ievelciet to šeit – vai atveriet saglabātu projektu panelī “Projekts”."
 };

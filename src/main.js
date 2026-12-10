@@ -1,6 +1,7 @@
 import "./styles/fonts.js";
 import "./styles/diapason.css"; // shared Echo design language (Echo Masterworks), used unchanged
 import "./styles/style.css";
+import "./styles/editor.css"; // 1.1.3 trial: the single-window editor
 import { buildTimeline } from "./core/timelineBuilder.js";
 import { unrollTimeline, unrollTempoWords } from "./core/form.js";
 import { PlaybackEngine, DEFAULT_FERMATA_STRETCH } from "./core/playbackEngine.js";
@@ -341,6 +342,7 @@ function refreshMusicFileState() {
   musicLoadedState.style.display = has ? "flex" : "none";
   nextToPage2Btn.disabled = !has;
   if (typeof refreshStepLocks === "function") refreshStepLocks();
+  refreshEditorChrome();
 }
 
 function refreshBgState() {
@@ -536,6 +538,7 @@ function changeLanguage(lang) {
   langPicker.sync();
   applyStaticTranslations(lang);
   refreshDynamicTexts();
+  refreshEditorChrome();
 }
 
 // =================================================================================================
@@ -610,6 +613,7 @@ function goToPage(pageNumber) {
   const back = pageNumber < currentPageBefore;
   pages[pageNumber].classList.add("active");
   stepIndicators[pageNumber].classList.add("active");
+  document.body.dataset.page = String(pageNumber); // 1.1.3 editor: start screen / editor / render window
   updateConfigSummary();
   refreshStepLocks();
   refreshRangeFills();
@@ -930,11 +934,12 @@ function handleMusicFileSelect(file, { fromProject = false } = {}) {
 
 fileInput.addEventListener("change", (e) => {
   const file = e.target.files && e.target.files[0];
-  if (file) handleMusicFileSelect(file);
+  if (file) { handleMusicFileSelect(file); openInEditor(); }
   e.target.value = ""; // fire "change" even for the same file again
 });
 
-setupDropZone(musicDropZoneWrap, (file) => handleMusicFileSelect(file));
+setupDropZone(musicDropZoneWrap, (file) => { handleMusicFileSelect(file); openInEditor(); });
+setupDropZone($("ed-welcome"), (file) => { handleMusicFileSelect(file); openInEditor(); });
 
 nextToPage2Btn.addEventListener("click", () => {
   if (!appState.musicFile) return;
@@ -1607,6 +1612,7 @@ function renderCardList() {
 
 function refreshCardEditor() {
   if (cardPreview) stopCardPreview();
+  refreshEditorChrome();
   cardTabs.forEach((b) => b.classList.toggle("active", b.dataset.card === appState.cardEditing.list));
   if (appState.cardEditing.index >= editingList().length) appState.cardEditing.index = editingList().length - 1;
   renderCardList();
@@ -1769,6 +1775,7 @@ function stopCardPreview() {
   cardPreview = null;
   cardPreviewCanvas.style.display = "none";
   cardPreviewBtn.textContent = tr("cardPreview");
+  drawCardStill();
 }
 
 cardPreviewBtn.addEventListener("click", async () => {
@@ -1889,6 +1896,7 @@ function rebuildTimeline() {
   engine.setSteps(steps);
   renderAllDiamonds();
   playBtn.textContent = tr("play");
+  refreshEditorChrome();
 }
 
 /** Score tempo (♩=…) → base BPM; tempo changes at measure starts → diamonds. */
@@ -1932,6 +1940,7 @@ async function ensureScoreLoaded() {
       try { applyScoreMeta(sheet && sheet.TitleString, sheet && sheet.ComposerString); } catch (_) { /* optional */ }
     }
     appState.isScoreLoaded = true;
+    refreshEditorChrome();
     if (appState.sync) engine.setSync(appState.sync); // a project saved while following its recording
     syncKeyboardShift();
     drawTempoCurve(); // the diamonds were laid out before the score counted as loaded
@@ -3445,6 +3454,8 @@ async function loadProjectById(id) {
     renderAllDiamonds();
     refreshSummary();
     savedSignature = projectSignature(); // as saved: no changes yet
+    await openInEditor();
+    savedSignature = projectSignature(); // laying out the score does not count as a change
   } catch (err) {
     console.error(err);
     notify(tr("projLoadFailed") + describeError(err), "error");
@@ -3597,6 +3608,139 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
+
+
+// =================================================================================================
+// 11b) 1.1.3 trial — the single-window editor (index.html: top bar, left panel, monitor, inspector,
+//      timeline, render window). The old steps still run underneath: page 3 = editor, 4/5 = render window.
+// =================================================================================================
+
+/** A score was chosen (file, drop or saved project): lay it out in the editor — the old step buttons do the
+ *  work, so their checks and preparations stay the same. A new score while one is open goes through page 2. */
+async function openInEditor() {
+  if (!appState.musicFile || appState.rendering) return;
+  if (currentPage >= 4) await goToStep(3);
+  if (currentPage === 3) {
+    engine.stop();
+    playBtn.textContent = tr("play");
+    goToPage(2);
+  }
+  if (currentPage === 1) goToPage(2);
+  if (currentPage === 2 && !nextToPage3Btn.disabled) nextToPage3Btn.click();
+}
+
+/** Top bar title and the video track (intro screens · score · outro screens, as long as they last). Called from
+ *  many places, some before this section has run: it only looks elements up by id. */
+function refreshEditorChrome() {
+  const docName = document.getElementById("ed-doc-name");
+  if (!docName) return;
+  docName.textContent = appState.musicFileName || "";
+  const lane = document.getElementById("ed-video-track");
+  lane.textContent = "";
+  if (!appState.musicFile) {
+    const empty = document.createElement("span");
+    empty.className = "ed-clip is-empty";
+    empty.textContent = tr("noFile");
+    lane.appendChild(empty);
+    return;
+  }
+  const scoreDur = appState.isScoreLoaded ? Math.max(engine.totalDuration || 0, 1) : 60;
+  const add = (kind, i, card) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ed-clip";
+    const d = cardDuration(card);
+    b.style.flex = `${Math.max(d, 0.5)} 1 0`;
+    b.textContent = `${tr(kind === "intro" ? "cardIntro" : "cardOutro")} ${i + 1} · ${d.toFixed(1)} s`;
+    b.title = b.textContent;
+    b.addEventListener("click", () => {
+      showLeftTab("screens");
+      appState.cardEditing = { list: kind, index: i };
+      refreshCardEditor();
+    });
+    lane.appendChild(b);
+  };
+  appState.cards.intro.forEach((c, i) => add("intro", i, c));
+  const sc = document.createElement("button");
+  sc.type = "button";
+  sc.className = "ed-clip is-score";
+  sc.style.flex = `${scoreDur} 1 0`;
+  const title = appState.scoreMeta && appState.scoreMeta.title ? appState.scoreMeta.title : appState.musicFileName;
+  sc.textContent = appState.isScoreLoaded ? `${title} · ${formatClock(engine.totalDuration || 0)}` : appState.musicFileName;
+  sc.title = sc.textContent;
+  sc.addEventListener("click", () => showLeftTab("project"));
+  lane.appendChild(sc);
+  appState.cards.outro.forEach((c, i) => add("outro", i, c));
+  try { drawCardStill(); } catch (_) { /* called before start-up reached the editor section */ }
+}
+
+/** Screens tab: the screen being edited, as a still on the stage (its text at full strength). Nothing is drawn
+ *  while its preview plays, or when the screen has no text. */
+var cardStillToken = 0; // var: drawCardStill() may run before this line (start-up)
+function drawCardStill() {
+  const canvas = document.getElementById("card-preview-canvas");
+  if (!canvas || cardPreview) return;
+  const card = document.body.classList.contains("ed-show-stage") ? currentCard() : null;
+  const dur = card ? cardDuration(card) : 0;
+  if (!card || !card.textEnabled || !(dur > 0)) { canvas.style.display = "none"; return; }
+  const token = ++cardStillToken;
+  ensureCardFonts().then(() => {
+    if (token !== cardStillToken || cardPreview) return;
+    // the middle of the text part: past its fade-in, before its fade-out
+    let t0 = 0;
+    while (t0 < dur && cardPhaseAt(card, t0).videoTime !== null) t0 += 0.1;
+    const ph = cardPhaseAt(card, Math.min(t0, dur));
+    const t = Math.min(dur, t0 + (ph.duration || dur) / 2);
+    const { width, height } = getRenderDimensions(appState.aspect, appState.resolution);
+    canvas.width = width;
+    canvas.height = height;
+    const bgMedia = appState.bgSettings.type === "image" ? bgStageImg : null;
+    drawCard(canvas.getContext("2d"), width, height, card, t, dur, { video: null, bgMedia, accent: appState.activeColor });
+    canvas.style.display = "block";
+  }).catch(() => {});
+}
+$("card-editor").addEventListener("input", () => requestAnimationFrame(drawCardStill));
+
+// left panel: Project / Screens / Presets. The Screens tab puts the screens stage over the monitor.
+const edLeftTabs = $$(".ed-tab");
+const edLeftPanes = $$(".ed-pane");
+function showLeftTab(name) {
+  edLeftTabs.forEach((t) => t.classList.toggle("active", t.dataset.left === name));
+  edLeftPanes.forEach((p) => p.classList.toggle("active", p.dataset.leftPane === name));
+  const stage = name === "screens";
+  if (!stage) stopCardPreview();
+  document.body.classList.toggle("ed-show-stage", stage);
+  const mode = $("ed-monitor-mode");
+  if (stage) mode.setAttribute("data-i18n", "tabScreens");
+  else mode.removeAttribute("data-i18n");
+  mode.textContent = stage ? tr("tabScreens") : "";
+  requestAnimationFrame(refitViewports);
+  drawCardStill();
+}
+edLeftTabs.forEach((t) => t.addEventListener("click", () => showLeftTab(t.dataset.left)));
+
+// start screen: the big button opens the score file picker
+$("ed-welcome-open").addEventListener("click", () => fileInput.click());
+
+// render window: × (or a click beside it) goes back to the editor, through the pages' own back buttons
+$("ed-render-close").addEventListener("click", () => { if (!appState.rendering) goToStep(3); });
+$("ed-render-window").addEventListener("mousedown", (e) => {
+  if (e.target === e.currentTarget && !appState.rendering) goToStep(3);
+});
+
+// inspector sections: the open / closed state is remembered
+const ED_SECTIONS_KEY = "eqo.edSections";
+const edSections = $$(".ed-sec");
+try {
+  const saved = JSON.parse(localStorage.getItem(ED_SECTIONS_KEY) || "null");
+  if (Array.isArray(saved)) edSections.forEach((d, i) => { if (typeof saved[i] === "boolean") d.open = saved[i]; });
+} catch (_) { /* storage blocked */ }
+edSections.forEach((d) => d.addEventListener("toggle", () => {
+  try { localStorage.setItem(ED_SECTIONS_KEY, JSON.stringify(edSections.map((x) => x.open))); } catch (_) { /* storage blocked */ }
+  requestAnimationFrame(refreshRangeFills);
+}));
+// the timeline's tempo strip changes width with the window: redraw its curve
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => drawTempoCurve()).observe($("diamond-track"));
 
 // =================================================================================================
 // 12) Start-up — CRITICAL: keep at the END of the file (after every const/let)

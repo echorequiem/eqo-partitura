@@ -312,5 +312,12 @@ export default {
   tgFog: "薄霧",
   tgEmbers: "火星",
   appearance: "外觀",
-  uiSounds: "介面音效"
+  uiSounds: "介面音效",
+  // 1.1.3 editor
+  edProject: "專案",
+  edPresets: "預設集",
+  edMonitor: "監看器",
+  edRender: "算繪",
+  edVideoTrack: "影片",
+  edWelcome: "選擇一份 MusicXML 樂譜或將其拖放到這裡，也可以在「專案」面板中開啟已儲存的專案。"
 };

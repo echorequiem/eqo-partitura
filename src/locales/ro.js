@@ -312,5 +312,12 @@ export default {
   tgFog: "Ceață",
   tgEmbers: "Scântei",
   appearance: "Aspect",
-  uiSounds: "Sunetele interfeței"
+  uiSounds: "Sunetele interfeței",
+  // 1.1.3 editor
+  edProject: "Proiect",
+  edPresets: "Presetări",
+  edMonitor: "Monitor",
+  edRender: "Randează",
+  edVideoTrack: "Video",
+  edWelcome: "Alegeți o partitură MusicXML sau trageți-o aici ori deschideți un proiect salvat din panoul Proiect."
 };

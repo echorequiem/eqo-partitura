@@ -312,5 +312,12 @@ export default {
   tgFog: "Usva",
   tgEmbers: "Kipinät",
   appearance: "Ulkoasu",
-  uiSounds: "Käyttöliittymän äänet"
+  uiSounds: "Käyttöliittymän äänet",
+  // 1.1.3 editor
+  edProject: "Projekti",
+  edPresets: "Esiasetukset",
+  edMonitor: "Monitori",
+  edRender: "Renderöi",
+  edVideoTrack: "Video",
+  edWelcome: "Valitse MusicXML-partituuri tai pudota se tähän – tai avaa tallennettu projekti Projekti-paneelista."
 };
