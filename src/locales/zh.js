@@ -315,7 +315,7 @@ export default {
   tgSparks: "火花",
   appearance: "外观",
   uiSounds: "界面音效",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "项目",
   edPresets: "预设",
   edMonitor: "监视器",

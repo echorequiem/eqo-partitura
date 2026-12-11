@@ -315,7 +315,7 @@ export default {
   tgSparks: "Iskre",
   appearance: "Izgled",
   uiSounds: "Zvukovi sučelja",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "Projekt",
   edPresets: "Predlošci",
   edMonitor: "Monitor",

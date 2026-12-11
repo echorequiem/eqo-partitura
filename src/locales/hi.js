@@ -315,7 +315,7 @@ export default {
   tgSparks: "चिंगारियाँ",
   appearance: "रूप",
   uiSounds: "इंटरफ़ेस ध्वनियाँ",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "प्रोजेक्ट",
   edPresets: "प्रीसेट",
   edMonitor: "मॉनिटर",

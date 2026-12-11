@@ -315,7 +315,7 @@ export default {
   tgSparks: "ניצוצות",
   appearance: "מראה",
   uiSounds: "צלילי ממשק",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "פרויקט",
   edPresets: "הגדרות מוכנות",
   edMonitor: "מוניטור",

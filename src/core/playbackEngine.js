@@ -31,7 +31,7 @@ function clearFlow(el) {
 }
 
 /** Inline look of an element (opacity; its halo and white-hot flash are drawn by _drawGlow) — cleared by clearLook.
- *  1.1.3: no CSS filter any more. A drop-shadow filter on every lit element of the big score drawing was what made
+ *  1.1.2: no CSS filter any more. A drop-shadow filter on every lit element of the big score drawing was what made
  *  dense passages stutter (measured: 100+ frames over 33 ms in 10 s with it, none without). */
 function applyLook(el, look) {
   el.style.opacity = look.alpha >= 0.999 ? "" : look.alpha.toFixed(3);

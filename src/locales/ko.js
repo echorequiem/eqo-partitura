@@ -315,7 +315,7 @@ export default {
   tgSparks: "불꽃",
   appearance: "모양",
   uiSounds: "인터페이스 소리",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "프로젝트",
   edPresets: "프리셋",
   edMonitor: "모니터",

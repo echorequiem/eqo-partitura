@@ -3,7 +3,35 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [1.1.3] - trial build (not released)
+## [1.1.2] - 2026-12-11
+
+### Added
+- **Sparks:** a new atmosphere effect beside haze and glitter. Sparks rise from below like the glitter, but each
+  one is a thin, short, warm streak instead of a soft dot — kept dim and quiet, so it stays behind the music
+  (30 % by default).
+  Same in the preview and the video; its own switch and strength. Haze, glitter and sparks are one line each on
+  step 2.
+- **Every symbol of the MuseScore palettes** is drawn: all fermata shapes (very short, short, angled, normal,
+  long, square, very long, curlew, above and below), stress / unstress, spiccato, open string, thumb position,
+  Haydn turn, shake, vertical turn, schleifer, caesura, segno and coda, metric modulations ("♩ = ♩") and 22ma.
+  The music signs come from the Leland and Bravura fonts (SIL Open Font License 1.1).
+- **Each kind of symbol glows in its own way** — the same in the preview and the video: dynamics strike as hard
+  as they are loud (soft ones bloom in), accents punch, staccato sparks, ornaments pulse once per note, tremolos
+  flicker, fermatas swell and settle over the hold, the light climbs an arpeggio from the bottom note to the top,
+  hairpins, pedals, 8va and text lines fill with the playhead (rit. lines with slow ripples that slow down,
+  accel. with quick ones), tempo marks and words shine once, segno / coda / D.C. / Fine pulse like a beacon,
+  breath marks and caesuras fade out like a breath.
+- **Lines of the "Lines" palette:** rit. / accel. lines and text lines with their own style (solid, dashed,
+  dotted, with or without hooks), above or below the staff.
+- **Repeats, voltas (1. / 2. endings), D.C., D.S., Fine and To Coda are played** in the order MuseScore plays
+  them: at a repeat sign the camera glides back to where the repeat starts, a first ending is skipped the
+  second time through, after a D.C. / D.S. the music stops at Fine or jumps to the Coda. The score stays one
+  line with every bar once. A "Play repeats" switch in the timing settings (shown only when the score has
+  repeats) turns it off.
+- **Type a slider's value:** a click on the value of a slider (note size, fermatas, scale, opacity, volume…)
+  opens a small field; Enter sets the exact value.
+- **37 languages:** Slovak, Croatian, Slovenian, Bulgarian, Lithuanian and Latvian join the language menu. On
+  first start a Serbo-Croatian or Bosnian system language opens the app in Croatian.
 
 ### Changed
 - **The five steps stay; the look is new** (the approved draft's design language): flat panels with hairline
@@ -34,18 +62,7 @@ All notable changes to this project are documented here. The format follows
 - **Signs where words do not fit:** a marker or a short video part shows its sign (♩ ↘ 𝄆 ◆, T / ▶) when its name
   has no room, and the page-bar actions of step 3 (templates, strip image, save) and the timeline tools are
   icons — the full names are in the tooltips.
-
 - **Inter** for text and numbers (equal-width digits, open zero); Noto for Japanese and Chinese.
-- Trial build: its own name and profile ("Eqo Partitura 1.1.3", portable exe only, no Start-menu shortcut), so it
-  runs beside the installed app without touching it; it starts from a copy of the installed app's settings and
-  uses the same saved projects.
-
-### Added
-- **Sparks:** a new atmosphere effect beside haze and glitter. Sparks rise from below like the glitter, but each
-  one is a thin, short, warm streak instead of a soft dot — kept dim and quiet, so it stays behind the music
-  (30 % by default).
-  Same in the preview and the video; its own switch and strength. Haze, glitter and sparks are one line each on
-  step 2.
 
 ### Fixed
 - **A tempo mark crossed by a slur** no longer keeps glowing with the slur in the video and the preview of step 4:
@@ -55,33 +72,6 @@ All notable changes to this project are documented here. The format follows
   element of the whole score drawing; it is now drawn on one canvas behind the score, the same way the video
   draws it (a blurred shadow of each shape in its staff's colour). Measured on a dense prelude over 10 s of
   playback: frames over 33 ms went from about 120 to 3.
-
-## [1.1.2] - 2026-12-08
-
-### Added
-- **Every symbol of the MuseScore palettes** is drawn: all fermata shapes (very short, short, angled, normal,
-  long, square, very long, curlew, above and below), stress / unstress, spiccato, open string, thumb position,
-  Haydn turn, shake, vertical turn, schleifer, caesura, segno and coda, metric modulations ("♩ = ♩") and 22ma.
-  The music signs come from the Leland and Bravura fonts (SIL Open Font License 1.1).
-- **Each kind of symbol glows in its own way** — the same in the preview and the video: dynamics strike as hard
-  as they are loud (soft ones bloom in), accents punch, staccato sparks, ornaments pulse once per note, tremolos
-  flicker, fermatas swell and settle over the hold, the light climbs an arpeggio from the bottom note to the top,
-  hairpins, pedals, 8va and text lines fill with the playhead (rit. lines with slow ripples that slow down,
-  accel. with quick ones), tempo marks and words shine once, segno / coda / D.C. / Fine pulse like a beacon,
-  breath marks and caesuras fade out like a breath.
-- **Lines of the "Lines" palette:** rit. / accel. lines and text lines with their own style (solid, dashed,
-  dotted, with or without hooks), above or below the staff.
-- **Repeats, voltas (1. / 2. endings), D.C., D.S., Fine and To Coda are played** in the order MuseScore plays
-  them: at a repeat sign the camera glides back to where the repeat starts, a first ending is skipped the
-  second time through, after a D.C. / D.S. the music stops at Fine or jumps to the Coda. The score stays one
-  line with every bar once. A "Play repeats" switch in the timing settings (shown only when the score has
-  repeats) turns it off.
-- **Type a slider's value:** a click on the value of a slider (note size, fermatas, scale, opacity, volume…)
-  opens a small field; Enter sets the exact value.
-- **37 languages:** Slovak, Croatian, Slovenian, Bulgarian, Lithuanian and Latvian join the language menu. On
-  first start a Serbo-Croatian or Bosnian system language opens the app in Croatian.
-
-### Fixed
 - **rit. / 8va / pedal lines vanished while they glowed** (a straight line has no height, and the glow was laid
   over its box) and came back afterwards; they now stay and the light runs along them.
 - **A rit. line ending at the end of a bar** ran on to the next bar and over "Tempo I"; it now ends before the

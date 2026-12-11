@@ -315,7 +315,7 @@ export default {
   tgSparks: "Percikan api",
   appearance: "Rupa",
   uiSounds: "Bunyi antara muka",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "Projek",
   edPresets: "Praset",
   edMonitor: "Monitor",

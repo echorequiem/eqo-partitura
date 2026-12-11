@@ -315,7 +315,7 @@ export default {
   tgSparks: "Kıvılcım efekti",
   appearance: "Görünüm",
   uiSounds: "Arayüz sesleri",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "Proje",
   edPresets: "Hazırlar",
   edMonitor: "Monitör",

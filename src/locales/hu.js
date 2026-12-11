@@ -315,7 +315,7 @@ export default {
   tgSparks: "Szikrák",
   appearance: "Megjelenés",
   uiSounds: "Felületi hangok",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "Projekt",
   edPresets: "Sablonok",
   edMonitor: "Monitor",

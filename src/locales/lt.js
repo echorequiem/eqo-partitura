@@ -315,7 +315,7 @@ export default {
   tgSparks: "Žiežirbos",
   appearance: "Išvaizda",
   uiSounds: "Sąsajos garsai",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "Projektas",
   edPresets: "Šablonai",
   edMonitor: "Monitorius",

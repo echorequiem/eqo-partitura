@@ -1,5 +1,5 @@
 /* =================================================================================================
-   Eqo Partitura 1.1.3 — the approved draft's design language over the five-step layout
+   Eqo Partitura 1.1.2 — the approved draft's design language over the five-step layout
    ---------------------------------------------------------------------------------------------
    Near-black with a very slight violet cast; lighter shades turn faintly violet, never plain grey. Flat panels,
    1 px hairlines, Inter 13 px, one soft accent, the main action in ivory. A top bar (logo, menus, the piece,
@@ -402,7 +402,7 @@ body:not(.st-has-score) .st-needs-score { opacity: 0.4; pointer-events: none; }
   #page-3 .preview-body { grid-template-columns: minmax(0, 1fr) 260px; }
 }
 
-/* ===== step 4: the preview's player bar (1.1.3) =====
+/* ===== step 4: the preview's player bar (1.1.2) =====
    round play button · time · one scrub track made of the video's parts (intro screens, the score, outro screens);
    each part fills as the video goes, its name (or only its sign, when narrow) beneath. */
 .final-preview-card { gap: 10px; }
@@ -455,7 +455,7 @@ html[dir="rtl"] .fp-scrub .final-preview-sections > span > i { background: linea
 .fx-line .slider-row > span:first-child b { min-width: 38px; text-align: end; }
 .fx-line .slider-row .d-range { order: 1; margin: 0; }
 
-/* ===== step 1 (1.1.3): left column — score, music, saved projects as a tall list; right — video format over the
+/* ===== step 1 (1.1.2): left column — score, music, saved projects as a tall list; right — video format over the
    colour screen. The project list now shows many projects at once (it showed two). ===== */
 #page-1 .setup-grid {
   grid-template-columns: minmax(310px, 0.36fr) minmax(0, 1fr);

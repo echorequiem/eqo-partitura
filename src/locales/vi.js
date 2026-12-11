@@ -315,7 +315,7 @@ export default {
   tgSparks: "Tia lửa",
   appearance: "Giao diện",
   uiSounds: "Âm thanh giao diện",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "Dự án",
   edPresets: "Mẫu có sẵn",
   edMonitor: "Màn hình",

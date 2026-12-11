@@ -315,7 +315,7 @@ export default {
   tgSparks: "Dzirksteles",
   appearance: "Izskats",
   uiSounds: "Saskarnes skaņas",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "Projekts",
   edPresets: "Sagataves",
   edMonitor: "Monitors",

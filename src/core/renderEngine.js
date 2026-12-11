@@ -160,7 +160,7 @@ function seekVideo(video, time) {
 // ScoreRaster: rasterises the SVG strip in tiles, on demand.
 // CRITICAL: one big canvas fails silently above ~16k px, hence tiles.
 //   "base" = the score; "notes" / "beam" / "curve" / "expr" = highlight layers, tinted with the glow colour.
-//   1.1.3: slurs and ties are a layer of their own — a slur's wide box lit the text under it (a tempo mark the
+//   1.1.2: slurs and ties are a layer of their own — a slur's wide box lit the text under it (a tempo mark the
 //   slur crossed kept glowing as long as the slur).
 // ---------------------------------------------------------------------------------------------
 /** Highlight layers (rect.layer values from timelineBuilder). */

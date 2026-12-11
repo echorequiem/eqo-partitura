@@ -1,7 +1,7 @@
 import "./styles/fonts.js";
 import "./styles/diapason.css"; // shared Echo design language (Echo Masterworks), used unchanged
 import "./styles/style.css";
-import "./styles/studio.css"; // 1.1.3: the draft's design language over the step layout
+import "./styles/studio.css"; // 1.1.2: the draft's design language over the step layout
 import { buildTimeline } from "./core/timelineBuilder.js";
 import { unrollTimeline, unrollTempoWords } from "./core/form.js";
 import { PlaybackEngine, DEFAULT_FERMATA_STRETCH } from "./core/playbackEngine.js";
@@ -209,7 +209,7 @@ const appState = {
   fermataStretch: DEFAULT_FERMATA_STRETCH,
   format: "mp4",
   isScoreLoaded: false,
-  showPlayhead: false, // 1.1.3: the cursor line is off until switched on
+  showPlayhead: false, // 1.1.2: the cursor line is off until switched on
   keyboard: false, // piano keyboard along the bottom of the video (core/keyboardOverlay.js)
   fingerings: true, // fingerings written in the score (switch on page 3 · View)
   playRepeats: true, // repeats, voltas, D.C. / D.S. played (core/form.js); off: every bar once, as written
@@ -1333,7 +1333,7 @@ function refreshSyncUi() {
   syncStateEl.hidden = !appState.sync;
   syncUndoBtn.hidden = !appState.sync;
   syncCheckBtn.disabled = syncChecking;
-  // 1.1.3: an icon button — its name in the tooltip, the progress in the chip beside it
+  // 1.1.2: an icon button — its name in the tooltip, the progress in the chip beside it
   if (!syncChecking) { syncCheckBtn.title = tr("syncCheck"); $("st-sync-p").textContent = ""; }
 }
 
@@ -3687,7 +3687,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // =================================================================================================
-// 11b) 1.1.3 — top bar (menus, the piece, undo / redo, settings) and the timeline of step 3
+// 11b) 1.1.2 — top bar (menus, the piece, undo / redo, settings) and the timeline of step 3
 //      (ruler, video parts, markers, tempo with its diamonds, the recording, playhead). Names that do not fit
 //      become signs: the full text is in the tooltip.
 // =================================================================================================

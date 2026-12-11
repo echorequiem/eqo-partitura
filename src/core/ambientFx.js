@@ -1,5 +1,5 @@
 // ambientFx.js — "atmosphere" over the background: a very light drifting haze, soft glitter rising (named
-// "embers" in the code and in saved projects, shown as "Glitter" since 1.1.3) and sharp sparks rising the same way. Purely a function of time t, so the preview and the rendered video show
+// "embers" in the code and in saved projects, shown as "Glitter" since 1.1.2) and sharp sparks rising the same way. Purely a function of time t, so the preview and the rendered video show
 // exactly the same thing, frame for frame. Intensity 0…1 (default 0.35 = subtle, just enough to feel alive).
 
 export const DEFAULT_FX_INTENSITY = 0.35;
@@ -62,7 +62,7 @@ function getSprites() {
   return sprites;
 }
 
-/** Normalises settings: a number (haze and glitter, as before 1.1.3) or { fog, embers, sparks } with 0…1 each (0 = off). */
+/** Normalises settings: a number (haze and glitter, as before 1.1.2) or { fog, embers, sparks } with 0…1 each (0 = off). */
 export function fxLevels(opts) {
   if (typeof opts === "number") return { fog: opts, embers: opts, sparks: 0 };
   const c = (v) => Math.max(0, Math.min(1, Number(v) || 0));
@@ -76,7 +76,7 @@ export function fxAny(opts) {
 }
 
 // sparks: the same rise as the glitter (from below, swaying, fading in and out), but each one is a thin short
-// streak instead of a soft dot — warm, dim and quiet (1.1.3: no white-hot heads, no star glints; they only
+// streak instead of a soft dot — warm, dim and quiet (1.1.2: no white-hot heads, no star glints; they only
 // suggest sparks and stay behind the music). Own seed, so sparks and glitter do not sit on each other.
 export const DEFAULT_SPARKS = 0.3;
 const MAX_SPARKS = 90;

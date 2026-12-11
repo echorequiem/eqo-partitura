@@ -315,7 +315,7 @@ export default {
   tgSparks: "Scântei",
   appearance: "Aspect",
   uiSounds: "Sunetele interfeței",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "Proiect",
   edPresets: "Presetări",
   edMonitor: "Monitor",

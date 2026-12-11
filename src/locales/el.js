@@ -315,7 +315,7 @@ export default {
   tgSparks: "Σπίθες",
   appearance: "Εμφάνιση",
   uiSounds: "Ήχοι διεπαφής",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "Έργο",
   edPresets: "Έτοιμα",
   edMonitor: "Οθόνη",

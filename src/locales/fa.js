@@ -315,7 +315,7 @@ export default {
   tgSparks: "جرقه‌ها",
   appearance: "ظاهر",
   uiSounds: "صداهای رابط",
-  // 1.1.3 editor
+  // 1.1.2 editor
   edProject: "پروژه",
   edPresets: "پیش‌تنظیم‌ها",
   edMonitor: "نمایشگر",
