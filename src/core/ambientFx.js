@@ -1,5 +1,5 @@
-// ambientFx.js — "atmosphere" over the background: a very light drifting haze and tiny embers rising
-// like sparks from a campfire. Purely a function of time t, so the preview and the rendered video show
+// ambientFx.js — "atmosphere" over the background: a very light drifting haze, soft glitter rising (named
+// "embers" in the code and in saved projects, shown as "Glitter" since 1.1.3) and sharp sparks that burst and fly. Purely a function of time t, so the preview and the rendered video show
 // exactly the same thing, frame for frame. Intensity 0…1 (default 0.35 = subtle, just enough to feel alive).
 
 export const DEFAULT_FX_INTENSITY = 0.35;
@@ -62,17 +62,91 @@ function getSprites() {
   return sprites;
 }
 
-/** Normalises settings: a number (both effects) or { fog, embers } with 0…1 each (0 = off). */
+/** Normalises settings: a number (haze and glitter, as before 1.1.3) or { fog, embers, sparks } with 0…1 each (0 = off). */
 export function fxLevels(opts) {
-  if (typeof opts === "number") return { fog: opts, embers: opts };
+  if (typeof opts === "number") return { fog: opts, embers: opts, sparks: 0 };
   const c = (v) => Math.max(0, Math.min(1, Number(v) || 0));
-  return { fog: c(opts && opts.fog), embers: c(opts && opts.embers) };
+  return { fog: c(opts && opts.fog), embers: c(opts && opts.embers), sparks: c(opts && opts.sparks) };
+}
+
+/** Any effect on? */
+export function fxAny(opts) {
+  const l = fxLevels(opts);
+  return l.fog > 0 || l.embers > 0 || l.sparks > 0;
+}
+
+// sparks: now and then a burst from somewhere low in the picture; each spark is a thin hot streak along its path
+// (thrown up, pulled down), white at the head, orange to red along the tail, a short star glint as it is born.
+// Every burst is seeded by its number, so any time t gives the same picture (preview = video).
+const SPARK_LIFE = 1.5; // s, the longest a burst lasts
+function drawSparks(ctx, W, H, t, k) {
+  const px = Math.max(H / 1080, 0.8); // small previews: no thinner than a pixel
+  const period = 1.9 - 1.45 * k; // s between bursts
+  const first = Math.max(0, Math.floor((t - SPARK_LIFE) / period));
+  const last = Math.floor(t / period);
+  const g = 1.1 * H; // gravity, px/s²
+  ctx.lineCap = "round";
+  for (let b = first; b <= last; b++) {
+    const rnd = mulberry32(b * 7919 + 101);
+    const t0 = b * period + rnd() * period * 0.8;
+    const age = t - t0;
+    if (age < 0 || age > SPARK_LIFE) continue;
+    const ox = (0.08 + rnd() * 0.84) * W;
+    const oy = (0.7 + rnd() * 0.32) * H;
+    const n = 9 + Math.round(rnd() * (8 + 22 * k));
+    const lean = (rnd() - 0.5) * 0.6; // the burst leans a little left or right
+    // birth flash: a sharp four-pointed star, very short
+    if (age < 0.12) {
+      const f = 1 - age / 0.12;
+      const r = (10 + 16 * k) * px * (0.6 + 0.4 * f);
+      ctx.globalAlpha = 0.85 * f;
+      ctx.strokeStyle = "rgba(255,244,214,1)";
+      ctx.lineWidth = 1.8 * px;
+      ctx.beginPath();
+      ctx.moveTo(ox - r, oy); ctx.lineTo(ox + r, oy);
+      ctx.moveTo(ox, oy - r * 1.4); ctx.lineTo(ox, oy + r * 0.6);
+      ctx.stroke();
+    }
+    for (let i = 0; i < n; i++) {
+      const life = 0.45 + rnd() * (SPARK_LIFE - 0.45);
+      const ang = -Math.PI / 2 + lean + (rnd() - 0.5) * 1.9; // mostly upwards
+      const sp = (0.4 + rnd() * 0.75) * H; // px/s
+      const vx = Math.cos(ang) * sp;
+      const vy = Math.sin(ang) * sp;
+      const hot = rnd();
+      if (age > life) continue;
+      const a = age / life;
+      const pos = (s) => [ox + vx * s, oy + vy * s + 0.5 * g * s * s];
+      const tail = Math.min(age, 0.07 + 0.05 * hot);
+      const [x1, y1] = pos(age);
+      const [x0, y0] = pos(age - tail);
+      const alpha = Math.pow(1 - a, 1.4) * (0.65 + 0.35 * Math.sin(t * 40 + i * 2.3) ** 2);
+      if (alpha < 0.02) continue;
+      // tail: orange → transparent; head: almost white
+      const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+      grad.addColorStop(0, "rgba(255,90,20,0)");
+      grad.addColorStop(0.55, `rgba(255,${150 + Math.round(60 * hot)},60,0.9)`);
+      grad.addColorStop(1, "rgba(255,250,230,1)");
+      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = (1.6 + 1.8 * hot) * px * (1 - 0.45 * a);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      // the white-hot head
+      ctx.fillStyle = "rgba(255,252,240,1)";
+      ctx.beginPath();
+      ctx.arc(x1, y1, (1.1 + 1.2 * hot) * px * (1 - 0.4 * a), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 /** Draws the effect for time t (seconds) over the whole canvas W×H. `opts`: see fxLevels(). */
 export function drawAmbientFx(ctx, W, H, t, opts = DEFAULT_FX_INTENSITY) {
-  const { fog, embers } = fxLevels(opts);
-  if ((fog <= 0 && embers <= 0) || !(W > 0) || !(H > 0)) return;
+  const { fog, embers, sparks } = fxLevels(opts);
+  if ((fog <= 0 && embers <= 0 && sparks <= 0) || !(W > 0) || !(H > 0)) return;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.filter = "none";
@@ -111,6 +185,7 @@ export function drawAmbientFx(ctx, W, H, t, opts = DEFAULT_FX_INTENSITY) {
     ctx.globalAlpha = Math.min(1, alpha);
     ctx.drawImage(spr[Math.min(2, Math.floor(e.hue * 3))], x - s / 2, y - s / 2, s, s);
   }
+  if (sparks > 0) drawSparks(ctx, W, H, t, sparks);
   ctx.restore();
 }
 
@@ -125,10 +200,10 @@ export class AmbientFxOverlay {
     this.t0 = performance.now();
   }
 
-  /** levels: { fog, embers } (0 = off). */
+  /** levels: { fog, embers, sparks } (0 = off). */
   set(levels) {
     this.intensity = fxLevels(levels);
-    this.enabled = this.intensity.fog > 0 || this.intensity.embers > 0;
+    this.enabled = fxAny(this.intensity);
     this.canvas.style.display = this.enabled ? "block" : "none";
     if (this.enabled && !this.raf) this._loop();
   }

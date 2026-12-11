@@ -15,7 +15,7 @@ const partAt = (list, t) => {
   for (const p of list) if (t < p.start + p.duration) return p;
   return list[list.length - 1] || null;
 };
-import { drawAmbientFx } from "./ambientFx.js";
+import { drawAmbientFx, fxAny } from "./ambientFx.js";
 import { fxLook } from "./glowFx.js";
 import { withScoreFont } from "./scoreFont.js";
 
@@ -1012,7 +1012,7 @@ export class RenderEngine {
    * @param openSink  (defaultName, ext) => Promise<sink|null>, see platform/output.js
    * @param audio     { buffer: AudioBuffer, offset, volume, extendToAudio } | null
    * @param cards     { intro: CardPart[], outro: CardPart[] } — CardPart = { card, duration, url?, audioBuffer? }
-   * @param fx        { fog, embers } levels 0…1 — atmosphere over the background
+   * @param fx        { fog, embers, sparks } levels 0…1 — atmosphere over the background
    */
   /**
    * Everything a frame needs (score raster, background, intro / outro screens, sections, audio mix), shared by
@@ -1141,7 +1141,7 @@ export class RenderEngine {
         infoLabels: this.appState.infoLabels || {},
         playheadW: Math.max(1, Math.round(2 * k)),
         sections: { intro, outro, introDuration: introDur, leadIn: leadDur, mainDuration, leadOut: leadDur },
-        fx: fx && (fx.fog > 0 || fx.embers > 0) ? fx : null,
+        fx: fx && fxAny(fx) ? fx : null,
         leadCache: null,
         leadOutCache: null
       };

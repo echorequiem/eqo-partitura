@@ -202,7 +202,7 @@ const appState = {
   dualColor: false,
   colorTarget: "a",
   savedColors: [], // user's saved colours (all projects, this computer)
-  fx: { fogOn: false, fog: DEFAULT_FX_INTENSITY, embersOn: false, embers: DEFAULT_FX_INTENSITY },
+  fx: { fogOn: false, fog: DEFAULT_FX_INTENSITY, embersOn: false, embers: DEFAULT_FX_INTENSITY, sparksOn: false, sparks: DEFAULT_FX_INTENSITY },
   cards: { intro: [], outro: [] }, // intro / outro: ordered lists of screens (video and/or text)
   cardEditing: { list: "intro", index: -1 },
   scoreMeta: { title: "", composer: "" }, // from the MusicXML, prefills text screens
@@ -1472,18 +1472,20 @@ audioPreviewBtn.addEventListener("click", () => {
 });
 
 // =================================================================================================
-// 7c) Page 2 — atmosphere (haze, embers)
+// 7c) Page 2 — atmosphere (haze, glitter — "embers" in the code —, sparks)
 // =================================================================================================
 const fxOverlays = [new AmbientFxOverlay($("fx-canvas-stage")), new AmbientFxOverlay($("fx-canvas-preview"))];
 const fxUi = {
   fog: { btn: $("fog-toggle-btn"), row: $("fog-row"), range: $("fog-range"), val: $("fog-val") },
-  embers: { btn: $("embers-toggle-btn"), row: $("embers-row"), range: $("embers-range"), val: $("embers-val") }
+  embers: { btn: $("embers-toggle-btn"), row: $("embers-row"), range: $("embers-range"), val: $("embers-val") },
+  sparks: { btn: $("sparks-toggle-btn"), row: $("sparks-row"), range: $("sparks-range"), val: $("sparks-val") }
 };
 
-/** Effective levels for drawing: { fog, embers } with 0 = off. */
+/** Effective levels for drawing: { fog, embers, sparks } with 0 = off. */
 const fxLevelsNow = () => ({
   fog: appState.fx.fogOn ? appState.fx.fog : 0,
-  embers: appState.fx.embersOn ? appState.fx.embers : 0
+  embers: appState.fx.embersOn ? appState.fx.embers : 0,
+  sparks: appState.fx.sparksOn ? appState.fx.sparks : 0
 });
 
 function applyFx() {
@@ -3010,26 +3012,84 @@ function updateFinalUi() {
   const p = finalPlayer;
   finalPlayBtn.disabled = !p;
   finalSeek.disabled = !p;
-  finalPlayBtn.textContent = p && p.playing ? tr("pause") : tr("play");
-  const t = p ? p.time : 0;
+  const playing = !!(p && p.playing);
+  finalPlayBtn.classList.toggle("is-playing", playing);
+  finalPlayBtn.title = tr(playing ? "pause" : "play");
+  finalPlayBtn.setAttribute("aria-label", finalPlayBtn.title);
   const d = p ? p.duration : 0;
+  const t = finalSeeking && d > 0 ? (Number(finalSeek.value) / 1000) * d : p ? p.time : 0;
   finalTime.textContent = `${formatSeconds(t)} / ${formatSeconds(d)}`;
   if (p && !finalSeeking) finalSeek.value = String(d > 0 ? Math.round((t / d) * 1000) : 0);
-  setRangeFill(finalSeek);
+  fpPaintProgress(t);
 }
+
+/** Each part of the scrub track fills as far as the video has gone (played: bright, still to come: dim). */
+function fpPaintProgress(t) {
+  for (const el of finalSections.children) {
+    const a = Number(el.dataset.a);
+    const b = Number(el.dataset.b);
+    const f = b > a ? Math.min(1, Math.max(0, (t - a) / (b - a))) : t >= b ? 1 : 0;
+    el.style.setProperty("--f", `${(f * 100).toFixed(2)}%`);
+  }
+}
+
+/** A part too narrow for its name shows only its sign (the name stays in the tooltip). */
+function fpFitLabels() {
+  for (const el of finalSections.children) {
+    const em = el.querySelector("em");
+    if (!em) continue;
+    el.classList.remove("tight");
+    if (em.scrollWidth > el.clientWidth - 4) el.classList.add("tight");
+  }
+}
+new ResizeObserver(() => fpFitLabels()).observe(finalSections);
+
+// hovering the track shows the time under the pointer
+$("fp-scrub").addEventListener("pointermove", (e) => {
+  const tip = $("fp-tip");
+  if (!finalPlayer) { tip.hidden = true; return; }
+  const r = e.currentTarget.getBoundingClientRect();
+  const k = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const x = document.documentElement.dir === "rtl" ? 1 - k : k;
+  tip.textContent = formatSeconds(x * finalPlayer.duration);
+  tip.style.left = `${(e.clientX - r.left).toFixed(1)}px`;
+  tip.hidden = false;
+});
+$("fp-scrub").addEventListener("pointerleave", () => { $("fp-tip").hidden = true; });
 
 function renderSectionBar(parts) {
   finalSections.replaceChildren();
   const total = parts.reduce((s, x) => s + x.d, 0);
+  let at = 0;
   for (const x of parts) {
     if (!(x.d > 0)) continue;
     const el = document.createElement("span");
     el.className = x.cls;
     el.style.flex = String(x.d / total);
-    el.textContent = x.label;
-    el.title = `${x.label} — ${x.d.toFixed(1)} s`;
+    el.dataset.a = String(at);
+    el.dataset.b = String(at + x.d);
+    at += x.d;
+    el.append(document.createElement("i")); // the track piece
+    if (x.label) {
+      const em = document.createElement("em");
+      if (x.icon) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "d-ico");
+        const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+        use.setAttribute("href", `#${x.icon}`);
+        svg.append(use);
+        em.append(svg);
+      }
+      const name = document.createElement("span");
+      name.textContent = x.label;
+      em.append(name);
+      el.append(em);
+      el.title = `${x.label} · ${formatSeconds(x.d)}`;
+    }
     finalSections.append(el);
   }
+  requestAnimationFrame(fpFitLabels);
+  fpPaintProgress(finalPlayer ? finalPlayer.time : 0);
 }
 
 function disposeFinalPreview() {
@@ -3067,11 +3127,11 @@ async function buildFinalPreview() {
       const outroD = listDuration(cards.outro.map((c) => c.card));
       const lead = appState.leadIn ? LEAD_IN_SECONDS : 0;
       renderSectionBar([
-        { d: introD, cls: "sec-card", label: tr("cardIntro") },
+        { d: introD, cls: "sec-card", label: tr("cardIntro"), icon: "i-film" },
         { d: lead, cls: "sec-lead", label: "" },
-        { d: player.duration - introD - 2 * lead - outroD, cls: "sec-notes", label: tr("finalPreviewNotes") },
+        { d: player.duration - introD - 2 * lead - outroD, cls: "sec-notes", label: (appState.scoreMeta && appState.scoreMeta.title) || tr("finalPreviewNotes"), icon: "i-note" },
         { d: lead, cls: "sec-lead", label: "" },
-        { d: outroD, cls: "sec-card", label: tr("cardOutro") }
+        { d: outroD, cls: "sec-card", label: tr("cardOutro"), icon: "i-film" }
       ]);
       finalOverlay.classList.add("hidden");
       updateFinalUi();
@@ -3105,6 +3165,7 @@ finalSeek.addEventListener("input", () => {
   finalSeeking = true;
   const t = (Number(finalSeek.value) / 1000) * finalPlayer.duration;
   finalTime.textContent = `${formatSeconds(t)} / ${formatSeconds(finalPlayer.duration)}`;
+  fpPaintProgress(t);
 });
 finalSeek.addEventListener("change", async () => {
   if (!finalPlayer) return;
@@ -3261,7 +3322,8 @@ function applySettings(s, { keepCards = false } = {}) {
     // older projects had one switch for both effects
     appState.fx = {
       fogOn: !!(s.fx.fogOn ?? s.fx.enabled), fog: lvl(s.fx.fog ?? s.fx.intensity),
-      embersOn: !!(s.fx.embersOn ?? s.fx.enabled), embers: lvl(s.fx.embers ?? s.fx.intensity)
+      embersOn: !!(s.fx.embersOn ?? s.fx.enabled), embers: lvl(s.fx.embers ?? s.fx.intensity),
+      sparksOn: !!s.fx.sparksOn, sparks: lvl(s.fx.sparks)
     };
   }
   applyFx();
@@ -3604,7 +3666,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // =================================================================================================
-// 11b) 1.1.3 — top bar (menus, the piece, undo / redo, settings, Render) and the timeline of step 3
+// 11b) 1.1.3 — top bar (menus, the piece, undo / redo, settings) and the timeline of step 3
 //      (ruler, video parts, markers, tempo with its diamonds, the recording, playhead). Names that do not fit
 //      become signs: the full text is in the tooltip.
 // =================================================================================================
@@ -3850,8 +3912,6 @@ function stTick() {
   const dirty = currentPage >= 3 && !appState.rendering && isProjectDirty();
   stEl("st-dirty-dot").hidden = !dirty;
   stEl("st-dirty-text").hidden = !dirty;
-  const canRender = currentPage !== 4 && currentPage !== 5 && stepAllowed(4) && !!appState.musicFile;
-  stEl("st-render").disabled = !canRender;
   document.body.classList.toggle("st-has-score", !!appState.musicFile);
   if (currentPage !== 3) return;
   stMovePlayhead();
@@ -3866,13 +3926,62 @@ function stTick() {
 }
 requestAnimationFrame(stTick);
 if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { drawTempoCurve(); stTimelineSoon(); }).observe($("st-tk"));
-$("st-tk").addEventListener("click", (e) => {
-  if (e.target.closest("#diamond-track, .st-blk, .st-mk") || !appState.isScoreLoaded) return;
-  const r = e.currentTarget.getBoundingClientRect();
+// the playhead: grab it (or press anywhere on the ruler and the empty tracks) and drag — the score follows;
+// playing music pauses while dragging and goes on from where it is let go. A thin line and the time show where
+// a click would land.
+var stDrag = null;
+function stTimeAtClientX(x) {
+  const r = $("st-tk").getBoundingClientRect();
   const sp = stSpan();
-  const t = ((e.clientX - r.left) / r.width) * sp.total;
-  if (t >= sp.intro && t <= sp.intro + sp.score) seekTo(t - sp.intro);
+  const t = (Math.min(Math.max(x - r.left, 0), r.width) / Math.max(1, r.width)) * sp.total - sp.intro;
+  return Math.min(Math.max(t, 0), engine.totalDuration || 0);
+}
+$("st-tk").addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || !appState.isScoreLoaded) return;
+  const onHandle = !!e.target.closest("#st-phl");
+  if (!onHandle && e.target.closest("#diamond-track, .st-blk, .st-mk")) return;
+  e.preventDefault();
+  const tk = e.currentTarget;
+  try { tk.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
+  const wasPlaying = engine.isPlaying;
+  if (wasPlaying) playBtn.click();
+  stDrag = { id: e.pointerId, wasPlaying, raf: 0, x: e.clientX };
+  tk.classList.add("dragging");
+  seekTo(stTimeAtClientX(e.clientX));
+  stMovePlayhead();
 });
+$("st-tk").addEventListener("pointermove", (e) => {
+  const hover = $("st-hover");
+  const r = e.currentTarget.getBoundingClientRect();
+  if (appState.isScoreLoaded) {
+    const t = stTimeAtClientX(e.clientX);
+    hover.style.left = `${e.clientX - r.left}px`;
+    hover.dataset.t = formatClock(t);
+    hover.hidden = false;
+  }
+  if (!stDrag || e.pointerId !== stDrag.id) return;
+  stDrag.x = e.clientX;
+  if (stDrag.raf) return;
+  stDrag.raf = requestAnimationFrame(() => {
+    if (!stDrag) return;
+    stDrag.raf = 0;
+    seekTo(stTimeAtClientX(stDrag.x), { silent: true });
+    stMovePlayhead();
+  });
+});
+$("st-tk").addEventListener("pointerleave", () => { $("st-hover").hidden = true; });
+function stEndDrag(e) {
+  if (!stDrag || e.pointerId !== stDrag.id) return;
+  const d = stDrag;
+  stDrag = null;
+  if (d.raf) cancelAnimationFrame(d.raf);
+  $("st-tk").classList.remove("dragging");
+  seekTo(stTimeAtClientX(e.clientX));
+  stMovePlayhead();
+  if (d.wasPlaying && !engine.isPlaying) playBtn.click();
+}
+$("st-tk").addEventListener("pointerup", stEndDrag);
+$("st-tk").addEventListener("pointercancel", stEndDrag);
 $("st-prev").addEventListener("click", () => { if (appState.isScoreLoaded) seekTo(engine.getNeighbourStepTime(engine.getTime(), -1)); });
 $("st-next").addEventListener("click", () => { if (appState.isScoreLoaded) seekTo(engine.getNeighbourStepTime(engine.getTime(), 1)); });
 audioOffsetInput3.addEventListener("input", stTimelineSoon);
@@ -3909,15 +4018,12 @@ async function stOpenScore() {
   if (currentPage !== 1) await goToStep(1);
   if (currentPage === 1) fileInput.click();
 }
-function stRender() { if (!stEl("st-render").disabled) goToStep(4); }
 $("st-m-open").addEventListener("click", stOpenScore);
 $("st-m-save").addEventListener("click", () => { if (appState.musicFile && !appState.rendering) saveCurrentProject(); });
 $("st-m-strip").addEventListener("click", async () => {
   if (currentPage !== 3) await goToStep(3);
   if (currentPage === 3) $("export-strip-btn").click();
 });
-$("st-m-render").addEventListener("click", stRender);
-$("st-render").addEventListener("click", stRender);
 $("st-m-undo").addEventListener("click", () => undoStep(-1));
 $("st-m-redo").addEventListener("click", () => undoStep(1));
 $("st-undo").addEventListener("click", () => undoStep(-1));

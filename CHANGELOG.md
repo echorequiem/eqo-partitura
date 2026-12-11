@@ -9,13 +9,20 @@ All notable changes to this project are documented here. The format follows
 - **The five steps stay; the look is new** (the approved draft's design language): flat panels with hairline
   borders, a near-black with a very slight violet cast whose lighter shades turn faintly violet (not grey), one
   soft lavender accent, the main action in ivory, no glass, no glow in the interface.
-- **Top bar:** logo, menus (File, Edit, View, Playback, Help), the piece's title with an unsaved-changes dot,
-  undo / redo, a settings pop-up (theme, language, interface sounds — moved out of the step list) and Render.
+- **Top bar:** menus (File, Edit, View, Playback, Help), the piece's title with an unsaved-changes dot,
+  undo / redo and a settings pop-up (theme, language, interface sounds — moved out of the step list). The video
+  is made on the last step, as before.
 - **Step 3 ends in a transport and a timeline:** previous / next note, a round play button, time, the current
   bar and tempo; then the ruler, the video parts (intro screens · score · outro screens), the markers (tempo
   words, rit. lines, repeats, diamonds), the tempo map with its diamonds and the recording's waveform, with a
   playhead; a click jumps there. The tempo tools (diamond, tempo list, start tempo, music offset, recording
   check) sit in the timeline's bar; the video and its settings are side by side above.
+- **The playhead can be dragged:** it has a grip and a wide grab area, the score follows while dragging (music
+  pauses and goes on where it is let go), and hovering the timeline shows the time a click would go to.
+- **Step 4's player** is one bar: a round play button, the time, and a scrub track made of the video's parts
+  (intro screens, the piece, outro screens) that fill as the video goes, with their names — or only a sign when
+  a part is narrow — and the time under the pointer.
+- **"Embers" is now "Glitter"** (it is the same soft, rising effect; the name fits it better).
 - **Signs where words do not fit:** a marker or a short video part shows its sign (♩ ↘ 𝄆 ◆, T / ▶) when its name
   has no room, and the page-bar actions of step 3 (templates, strip image, save) and the timeline tools are
   icons — the full names are in the tooltips.
@@ -24,6 +31,11 @@ All notable changes to this project are documented here. The format follows
 - Trial build: its own name and profile ("Eqo Partitura 1.1.3", portable exe only, no Start-menu shortcut), so it
   runs beside the installed app without touching it; it starts from a copy of the installed app's settings and
   uses the same saved projects.
+
+### Added
+- **Sparks:** a new atmosphere effect beside haze and glitter — now and then a burst of sharp, hot streaks thrown
+  up and falling back, white at the head and orange along the tail, with a short star glint. Same in the preview
+  and the video; its own switch and strength. Haze, glitter and sparks are one line each on step 2.
 
 ### Fixed
 - **Dense passages no longer stutter in the preview.** The halo of the lit notes was a CSS filter on each lit

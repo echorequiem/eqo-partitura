@@ -43,9 +43,8 @@
 
     <div class="app-shell">
 
-      <!-- ===== top bar: logo, menus, the piece, undo / redo, settings, Render ===== -->
+      <!-- ===== top bar: menus, the piece, undo / redo, settings (the video is made on the last step) ===== -->
       <header class="st-top">
-        <span class="st-logo">E</span>
         <nav class="st-menu">
           <div class="st-mi">
             <button type="button" class="st-mb" data-i18n="edMenuFile"></button>
@@ -53,8 +52,6 @@
               <button type="button" id="st-m-open"><span data-i18n="edOpenScore"></span><kbd>Ctrl+O</kbd></button>
               <button type="button" id="st-m-save" class="st-needs-score"><span data-i18n="saveProj"></span><kbd>Ctrl+S</kbd></button>
               <button type="button" id="st-m-strip" class="st-needs-score"><span data-i18n="exportStrip"></span></button>
-              <hr />
-              <button type="button" id="st-m-render" class="st-needs-score"><span data-i18n="edRender"></span></button>
             </div>
           </div>
           <div class="st-mi">
@@ -147,7 +144,6 @@
             <label class="st-pop-row sound-row"><span data-i18n="uiSounds"></span><input type="checkbox" class="d-toggle" id="ui-sound-toggle" checked /></label>
           </div>
         </div>
-        <button type="button" id="st-render" class="d-btn is-primary st-render" disabled><svg class="d-ico"><use href="#i-render" /></svg><span data-i18n="edRender"></span></button>
       </header>
 
       <!-- ===== sidebar: the five steps ===== -->
@@ -388,15 +384,24 @@
                     <input type="range" class="d-range" id="bg-pos-y-range" min="-100" max="100" value="0" /></label>
                 </div>
 
-                <!-- atmosphere: haze and embers, each with its own switch and intensity (one column each) -->
+                <!-- atmosphere: haze, glitter and sparks, each with its own switch and intensity (one column each) -->
                 <span class="d-label" data-i18n="secAtmosphere"></span>
-                <div class="pair-grid">
-                  <button id="fog-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgFog"></span><i class="switch"></i></button>
-                  <button id="embers-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgEmbers"></span><i class="switch"></i></button>
-                  <label class="slider-row fx-row" id="fog-row"><span><span data-i18n="fogIntensity"></span><b class="d-mono d-accent"><span id="fog-val">35</span>%</b></span>
+                <div class="fx-list">
+                  <div class="fx-line">
+                    <button id="fog-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgFog"></span><i class="switch"></i></button>
+                    <label class="slider-row fx-row" id="fog-row"><span><span data-i18n="fogIntensity"></span><b class="d-mono d-accent"><span id="fog-val">35</span>%</b></span>
                     <input type="range" class="d-range" id="fog-range" min="5" max="100" value="35" /></label>
-                  <label class="slider-row fx-row" id="embers-row"><span><span data-i18n="embersIntensity"></span><b class="d-mono d-accent"><span id="embers-val">35</span>%</b></span>
+                  </div>
+                  <div class="fx-line">
+                    <button id="embers-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgEmbers"></span><i class="switch"></i></button>
+                    <label class="slider-row fx-row" id="embers-row"><span><span data-i18n="embersIntensity"></span><b class="d-mono d-accent"><span id="embers-val">35</span>%</b></span>
                     <input type="range" class="d-range" id="embers-range" min="5" max="100" value="35" /></label>
+                  </div>
+                  <div class="fx-line">
+                    <button id="sparks-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgSparks"></span><i class="switch"></i></button>
+                    <label class="slider-row fx-row" id="sparks-row"><span><span data-i18n="sparksIntensity"></span><b class="d-mono d-accent"><span id="sparks-val">35</span>%</b></span>
+                    <input type="range" class="d-range" id="sparks-range" min="5" max="100" value="35" /></label>
+                  </div>
                 </div>
               </div>
 
@@ -612,7 +617,8 @@
                   <div id="diamond-track" class="diamond-track" data-i18n-title="tlTrackHint"><canvas id="tempo-curve" class="tempo-curve"></canvas><i id="tempo-curve-head" class="tempo-curve-head"></i></div>
                 </div></div>
                 <div class="st-trk h-audio"><canvas id="st-wave"></canvas></div>
-                <div class="st-phl" id="st-phl"></div>
+                <div class="st-hover" id="st-hover" hidden></div>
+                <div class="st-phl" id="st-phl" data-i18n-title="edDragPlayhead"></div>
               </div>
             </div>
           </footer>
@@ -638,12 +644,16 @@
                   <small class="hint-text" data-i18n="finalPreviewHint"></small>
                 </div>
               </div>
-              <div class="final-preview-controls">
-                <button id="final-preview-play" class="d-btn is-sm" disabled></button>
-                <span id="final-preview-time" class="d-mono time-label">0:00 / 0:00</span>
-                <input type="range" class="d-range" id="final-preview-seek" min="0" max="1000" value="0" disabled />
+              <!-- 1.1.3: one player bar — round play button, time, and a scrub track made of the video's parts -->
+              <div class="final-preview-controls fp-bar">
+                <button id="final-preview-play" class="st-play fp-play" disabled></button>
+                <span id="final-preview-time" class="fp-time">0:00 / 0:00</span>
+                <div class="fp-scrub" id="fp-scrub">
+                  <div id="final-preview-sections" class="final-preview-sections"></div>
+                  <input type="range" class="fp-seek" id="final-preview-seek" min="0" max="1000" value="0" disabled />
+                  <span class="fp-tip" id="fp-tip" hidden></span>
+                </div>
               </div>
-              <div id="final-preview-sections" class="final-preview-sections"></div>
             </article>
           </div>
         </section>
