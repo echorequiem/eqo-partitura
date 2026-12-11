@@ -36,7 +36,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - **Sparks:** a new atmosphere effect beside haze and glitter. Sparks rise from below like the glitter, but each
-  one is a sharp hot streak — white at the head, orange along a short tail — with a tiny star glint now and then.
+  one is a thin, short, warm streak instead of a soft dot — kept dim and quiet, so it stays behind the music
+  (30 % by default).
   Same in the preview and the video; its own switch and strength. Haze, glitter and sparks are one line each on
   step 2.
 

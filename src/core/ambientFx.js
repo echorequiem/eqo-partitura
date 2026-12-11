@@ -75,10 +75,11 @@ export function fxAny(opts) {
   return l.fog > 0 || l.embers > 0 || l.sparks > 0;
 }
 
-// sparks: the same rise as the glitter (from below, swaying, fading in and out), but each one is a sharp hot
-// streak instead of a soft dot: white at the head, orange to red along a short tail that points back along its
-// path, now and then a tiny four-pointed glint. Own seed, so sparks and glitter do not sit on each other.
-const MAX_SPARKS = 110;
+// sparks: the same rise as the glitter (from below, swaying, fading in and out), but each one is a thin short
+// streak instead of a soft dot — warm, dim and quiet (1.1.3: no white-hot heads, no star glints; they only
+// suggest sparks and stay behind the music). Own seed, so sparks and glitter do not sit on each other.
+export const DEFAULT_SPARKS = 0.3;
+const MAX_SPARKS = 90;
 const SPARKS = (() => {
   const rnd = mulberry32(20261211);
   const list = [];
@@ -86,33 +87,32 @@ const SPARKS = (() => {
     list.push({
       x: rnd(),
       phase: rnd(),
-      speed: 0.06 + rnd() * 0.1, // a little quicker than the glitter
-      sway: 0.004 + rnd() * 0.016,
-      swayFreq: 0.4 + rnd() * 0.9,
+      speed: 0.05 + rnd() * 0.08,
+      sway: 0.004 + rnd() * 0.014,
+      swayFreq: 0.3 + rnd() * 0.7,
       swayPh: rnd() * Math.PI * 2,
       drift: (rnd() - 0.5) * 0.05,
-      size: 0.7 + rnd() * 1.3,
-      len: 10 + rnd() * 18, // tail length, px at 1080p
-      flicker: 6 + rnd() * 10,
+      size: 0.6 + rnd() * 0.9,
+      len: 8 + rnd() * 10, // tail length, px at 1080p
+      flicker: 3 + rnd() * 6,
       flickerPh: rnd() * Math.PI * 2,
-      hot: rnd(), // 0 = orange … 1 = yellow-white
-      glint: rnd() < 0.3 // some flash a star now and then
+      warm: rnd() // 0 = deep orange … 1 = amber
     });
   }
   return list;
 })();
 
 function drawSparks(ctx, W, H, t, k) {
-  const px = Math.max(H / 1080, 0.8); // small previews: no thinner than a pixel
+  const px = Math.max(H / 1080, 0.9);
   const count = Math.round(MAX_SPARKS * k * Math.min(1.6, (W * H) / (1920 * 1080) + 0.4));
   ctx.lineCap = "round";
   for (let i = 0; i < count; i++) {
     const e = SPARKS[i];
     const life = (t * e.speed + e.phase) % 1.15;
-    const fadeIn = Math.min(1, life / 0.12);
-    const fadeOut = Math.min(1, (1.15 - life) / 0.4);
-    const flick = 0.55 + 0.45 * Math.sin(t * e.flicker + e.flickerPh);
-    const alpha = fadeIn * fadeOut * flick * (0.5 + 0.5 * k);
+    const fadeIn = Math.min(1, life / 0.18);
+    const fadeOut = Math.min(1, (1.15 - life) / 0.5);
+    const flick = 0.7 + 0.3 * Math.sin(t * e.flicker + e.flickerPh);
+    const alpha = fadeIn * fadeOut * flick * (0.45 + 0.3 * k); // ~0.55 at the default, never full
     if (alpha <= 0.02) continue;
     // position, and where it was a moment ago: the tail follows the path back
     const at = (tt) => {
@@ -125,34 +125,20 @@ function drawSparks(ctx, W, H, t, k) {
     let dy = y1 - yb;
     const d = Math.hypot(dx, dy) || 1;
     if (d > H * 0.5) { dx = 0; dy = -1; } else { dx /= d; dy /= d; } // just wrapped round: point straight up
-    const L = e.len * px * (0.7 + 0.3 * flick);
+    const L = e.len * px;
     const x0 = x1 - dx * L;
     const y0 = y1 - dy * L;
+    const g = 120 + Math.round(60 * e.warm);
     const grad = ctx.createLinearGradient(x0, y0, x1, y1);
-    grad.addColorStop(0, "rgba(255,70,20,0)");
-    grad.addColorStop(0.6, `rgba(255,${130 + Math.round(90 * e.hot)},50,0.9)`);
-    grad.addColorStop(1, "rgba(255,250,232,1)");
-    ctx.globalAlpha = Math.min(1, alpha);
+    grad.addColorStop(0, `rgba(230,${g - 50},40,0)`);
+    grad.addColorStop(1, `rgba(255,${g + 30},${80 + Math.round(40 * e.warm)},1)`);
+    ctx.globalAlpha = alpha;
     ctx.strokeStyle = grad;
-    ctx.lineWidth = (0.9 + 0.8 * e.size) * px;
+    ctx.lineWidth = (0.9 + 0.6 * e.size) * px;
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.lineTo(x1, y1);
     ctx.stroke();
-    ctx.fillStyle = "rgba(255,252,240,1)";
-    ctx.beginPath();
-    ctx.arc(x1, y1, (0.6 + 0.6 * e.size) * px, 0, Math.PI * 2);
-    ctx.fill();
-    // a short star glint at the brightest moment of its flicker
-    if (e.glint && flick > 0.93) {
-      const r = (5 + 5 * e.size) * px * ((flick - 0.93) / 0.07);
-      ctx.strokeStyle = "rgba(255,246,220,0.9)";
-      ctx.lineWidth = 0.9 * px;
-      ctx.beginPath();
-      ctx.moveTo(x1 - r, y1); ctx.lineTo(x1 + r, y1);
-      ctx.moveTo(x1, y1 - r); ctx.lineTo(x1, y1 + r);
-      ctx.stroke();
-    }
   }
 }
 

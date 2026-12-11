@@ -6,7 +6,7 @@ import { buildTimeline } from "./core/timelineBuilder.js";
 import { unrollTimeline, unrollTempoWords } from "./core/form.js";
 import { PlaybackEngine, DEFAULT_FERMATA_STRETCH } from "./core/playbackEngine.js";
 import { InlineColorPicker, normalizeHex } from "./ui/colorPicker.js";
-import { AmbientFxOverlay, drawAmbientFx, DEFAULT_FX_INTENSITY } from "./core/ambientFx.js";
+import { AmbientFxOverlay, drawAmbientFx, DEFAULT_FX_INTENSITY, DEFAULT_SPARKS } from "./core/ambientFx.js";
 import {
   drawCard, defaultCard, cardDuration, listDuration, cardSettings, ensureCardFonts, cardPhaseAt, isSequential,
   CARD_TEMPLATES, TEXT_ORDERS
@@ -202,7 +202,7 @@ const appState = {
   dualColor: false,
   colorTarget: "a",
   savedColors: [], // user's saved colours (all projects, this computer)
-  fx: { fogOn: false, fog: DEFAULT_FX_INTENSITY, embersOn: false, embers: DEFAULT_FX_INTENSITY, sparksOn: false, sparks: DEFAULT_FX_INTENSITY },
+  fx: { fogOn: false, fog: DEFAULT_FX_INTENSITY, embersOn: false, embers: DEFAULT_FX_INTENSITY, sparksOn: false, sparks: DEFAULT_SPARKS },
   cards: { intro: [], outro: [] }, // intro / outro: ordered lists of screens (video and/or text)
   cardEditing: { list: "intro", index: -1 },
   scoreMeta: { title: "", composer: "" }, // from the MusicXML, prefills text screens
@@ -3323,7 +3323,7 @@ function applySettings(s, { keepCards = false } = {}) {
     appState.fx = {
       fogOn: !!(s.fx.fogOn ?? s.fx.enabled), fog: lvl(s.fx.fog ?? s.fx.intensity),
       embersOn: !!(s.fx.embersOn ?? s.fx.enabled), embers: lvl(s.fx.embers ?? s.fx.intensity),
-      sparksOn: !!s.fx.sparksOn, sparks: lvl(s.fx.sparks)
+      sparksOn: !!s.fx.sparksOn, sparks: s.fx.sparks == null ? DEFAULT_SPARKS : lvl(s.fx.sparks)
     };
   }
   applyFx();
