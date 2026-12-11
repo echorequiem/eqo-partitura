@@ -22,6 +22,8 @@ All notable changes to this project are documented here. The format follows
 - **Step 4's player** is one bar: a round play button, the time, and a scrub track made of the video's parts
   (intro screens, the piece, outro screens) that fill as the video goes, with their names — or only a sign when
   a part is narrow — and the time under the pointer.
+- **The cursor line is off by default** (switch it on in step 3's View tab); saved projects keep their own setting.
+- **The window opens maximized.**
 - **"Embers" is now "Glitter"** (it is the same soft, rising effect; the name fits it better).
 - **Signs where words do not fit:** a marker or a short video part shows its sign (♩ ↘ 𝄆 ◆, T / ▶) when its name
   has no room, and the page-bar actions of step 3 (templates, strip image, save) and the timeline tools are
@@ -33,9 +35,10 @@ All notable changes to this project are documented here. The format follows
   uses the same saved projects.
 
 ### Added
-- **Sparks:** a new atmosphere effect beside haze and glitter — now and then a burst of sharp, hot streaks thrown
-  up and falling back, white at the head and orange along the tail, with a short star glint. Same in the preview
-  and the video; its own switch and strength. Haze, glitter and sparks are one line each on step 2.
+- **Sparks:** a new atmosphere effect beside haze and glitter. Sparks rise from below like the glitter, but each
+  one is a sharp hot streak — white at the head, orange along a short tail — with a tiny star glint now and then.
+  Same in the preview and the video; its own switch and strength. Haze, glitter and sparks are one line each on
+  step 2.
 
 ### Fixed
 - **Dense passages no longer stutter in the preview.** The halo of the lit notes was a CSS filter on each lit

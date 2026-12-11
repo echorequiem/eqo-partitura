@@ -209,7 +209,7 @@ const appState = {
   fermataStretch: DEFAULT_FERMATA_STRETCH,
   format: "mp4",
   isScoreLoaded: false,
-  showPlayhead: true,
+  showPlayhead: false, // 1.1.3: the cursor line is off until switched on
   keyboard: false, // piano keyboard along the bottom of the video (core/keyboardOverlay.js)
   fingerings: true, // fingerings written in the score (switch on page 3 · View)
   playRepeats: true, // repeats, voltas, D.C. / D.S. played (core/form.js); off: every bar once, as written
@@ -4072,7 +4072,7 @@ function init() {
   updateTimeUi(0);
   setRenderVisual(false, 0);
   setAnimTheme(appState.animTheme);
-  setPlayhead(true);
+  setPlayhead(false);
   syncBgControls();
   syncAudioControls();
   applyBgTransforms();

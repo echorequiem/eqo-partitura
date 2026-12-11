@@ -315,6 +315,7 @@ function createWindow({ withSplash = false } = {}) {
     if (revealed || !rendered || !splashDone || win.isDestroyed()) return;
     revealed = true;
     win.setOpacity(0);
+    win.maximize(); // 1.1.3: opens filling the screen
     win.show();
     win.focus();
     closeSplash();
