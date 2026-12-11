@@ -172,8 +172,9 @@
             </div>
           </header>
 
-          <!-- layout: [score file | saved projects | music file] over [video format | colour screen] -->
+          <!-- 1.1.3 layout: left column [score file · music file · saved projects (tall list)], right [video format over colour screen] -->
           <div class="page-body setup-grid">
+              <div class="area-files">
               <article class="d-card area-score d-rise" style="--i:1">
                 <span class="d-label sec" data-i18n="musicFile"></span>
                 <div class="drop-zone-wrapper music-drop" id="music-drop-zone-wrap">
@@ -189,11 +190,6 @@
                     <span class="d-chip browse-btn" id="lbl-change-file-text" data-i18n="changeClick"></span>
                   </div>
                 </div>
-              </article>
-
-              <article class="d-card area-projects d-rise" style="--i:2">
-                <span class="d-label sec" data-i18n="savedProjects"></span>
-                <div id="projects-list-container" class="projects-list"></div>
               </article>
 
               <article class="d-card area-audio d-rise" style="--i:3">
@@ -214,6 +210,13 @@
                   </div>
                 </div>
               </article>
+              </div>
+
+              <article class="d-card area-projects d-rise" style="--i:2">
+                <div class="proj-head"><span class="d-label sec" data-i18n="savedProjects"></span><b class="proj-count" id="projects-count" hidden></b></div>
+                <div id="projects-list-container" class="projects-list"></div>
+              </article>
+
 
               <article class="d-card area-format d-rise" style="--i:4">
                 <span class="d-label sec" data-i18n="secVideoFormat"></span>

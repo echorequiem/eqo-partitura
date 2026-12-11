@@ -454,3 +454,73 @@ html[dir="rtl"] .fp-scrub .final-preview-sections > span > i { background: linea
 .fx-line .slider-row > span:first-child > span[data-i18n] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fx-line .slider-row > span:first-child b { min-width: 38px; text-align: end; }
 .fx-line .slider-row .d-range { order: 1; margin: 0; }
+
+/* ===== step 1 (1.1.3): left column — score, music, saved projects as a tall list; right — video format over the
+   colour screen. The project list now shows many projects at once (it showed two). ===== */
+#page-1 .setup-grid {
+  grid-template-columns: minmax(310px, 0.36fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "files    format"
+    "projects color";
+  overflow: hidden;
+}
+#page-1 .setup-grid > .d-card { padding: 14px 18px; gap: 10px; }
+/* score and music: one column of two compact cards; the text wraps rather than being cut, the button under it */
+#page-1 .area-files { grid-area: files; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#page-1 .area-files > .d-card { flex: 1 1 auto; padding: 12px 16px; gap: 8px; }
+#page-1 .area-score .drop-zone, #page-1 .area-audio .drop-zone { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 6px 10px; min-height: 44px; padding: 8px 12px; text-align: start; }
+#page-1 .area-score .drop-zone > span:not(.d-chip), #page-1 .area-audio .drop-zone > .drop-zone-label { flex: 1 1 160px; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+#page-1 .area-score .drop-zone br { display: none; }
+#page-1 .area-score .drop-zone .d-chip, #page-1 .area-audio .drop-zone .d-chip { flex: none; margin: 0; max-width: 100%; }
+#page-1 .area-score .file-loaded-state, #page-1 .area-audio .file-loaded-state { min-height: 44px; flex-wrap: wrap; justify-content: flex-start; align-content: center; gap: 6px 8px; padding: 8px 10px; }
+#page-1 .area-score .file-loaded-state .d-chip { height: auto; min-height: 24px; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; padding-top: 3px; padding-bottom: 3px; }
+#page-1 .area-audio .file-loaded-state .loaded-status-text { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+#page-1 .area-format { overflow: hidden; }
+#page-1 .area-format .field-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 26px; }
+#page-1 .area-format .field .pill { height: 28px; }
+/* saved projects: compact rows (name · when), the delete button shows on hover */
+.proj-head { display: flex; align-items: center; gap: 10px; }
+.proj-head .d-label { flex: 1; min-width: 0; }
+.proj-count { flex: none; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--st-s2); color: var(--st-m); font: 600 11px/20px var(--font); text-align: center; font-variant-numeric: tabular-nums; }
+#page-1 .projects-list { gap: 1px; margin: 0 -8px; padding: 0 4px; }
+#page-1 .project-pill-item { min-height: 34px; padding: 4px 4px 4px 10px; gap: 8px; background: transparent; box-shadow: none; }
+#page-1 .project-pill-item:hover { background: var(--st-sel-bg); box-shadow: none; }
+#page-1 .project-pill-item > span { flex: 1; min-width: 0; font-weight: 500; font-size: 12.5px; color: var(--st-i); }
+.project-when { flex: none; color: var(--st-f); font: 500 11px var(--font); font-variant-numeric: tabular-nums; }
+#page-1 .project-pill-del { width: 24px; height: 24px; font-size: 16px; opacity: 0; transition: opacity 0.12s; }
+#page-1 .project-pill-item:hover .project-pill-del, #page-1 .project-pill-del:focus-visible { opacity: 1; }
+#page-1 .project-pill-item:hover .project-when { display: none; }
+/* the colour screen: picker on the left; on the right, the choices in two columns (pairs and saved colours apart) */
+#page-1 .palette-layout { gap: 22px; }
+#page-1 .inline-picker { max-height: none; }
+#page-1 .palette-swatches { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); grid-auto-flow: row dense; align-content: start; column-gap: 22px; row-gap: 8px; }
+#page-1 .palette-swatches > * { grid-column: 1; }
+#page-1 .palette-swatches > .color-split { grid-column: 2; grid-row: 1 / span 6; display: grid; grid-template-columns: 1fr; gap: 12px; align-content: start; }
+#page-1 .color-split .saved-col { border: 0; padding: 0; margin: 0; }
+@media (max-width: 1180px) {
+  #page-1 .setup-grid { grid-template-columns: minmax(270px, 0.4fr) minmax(0, 1fr); }
+  #page-1 .palette-swatches { grid-template-columns: 1fr; }
+  #page-1 .palette-swatches > .color-split { grid-column: 1; grid-row: auto; }
+}
+#page-1 .area-score .drop-zone small { display: none; }
+/* the two staff buttons: a long name wraps to a second line instead of being cut */
+#page-1 .color-target { height: auto; min-height: 38px; padding-top: 5px; padding-bottom: 5px; }
+#page-1 .color-target > span:not(.target-swatch) { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; text-align: start; }
+#page-1 .palette-swatches { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); }
+/* step list: as wide as its longest word (at least 76 px, at most 128 px), so no language spills out of it;
+   names of two words wrap between them */
+.app-shell { grid-template-columns: auto minmax(0, 1fr); }
+.side { width: min-content; min-width: 76px; max-width: 128px; }
+.steps > li { overflow: visible; }
+.step-text { max-width: none; }
+.step-text b { display: block; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: normal; hyphens: manual; line-height: 1.25; text-align: center; }
+/* step 2, background: a long label wraps to a second line instead of being cut ("Video döngüsü (loop)",
+   the file prompt, long section titles in some languages) */
+.tab-pane[data-pane="bg"] > .d-label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+.tab-pane[data-pane="bg"] .toggle-row > span, .tab-pane[data-pane="bg"] .slider-row > span:first-child > span:first-child { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
+.tab-pane[data-pane="bg"] .toggle-row { height: auto; padding-top: 4px; padding-bottom: 4px; }
+#bg-drop-label { flex-wrap: wrap; gap: 6px 10px; height: auto; min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
+#bg-name-label { flex: 1 1 150px; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; overflow-wrap: anywhere; }
+.tab-pane[data-pane="bg"] .toggle-row { gap: 6px; padding-inline: 4px; }
+.tab-pane[data-pane="bg"] .toggle-row > span { overflow-wrap: anywhere; }

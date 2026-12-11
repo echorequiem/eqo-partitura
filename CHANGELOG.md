@@ -22,6 +22,12 @@ All notable changes to this project are documented here. The format follows
 - **Step 4's player** is one bar: a round play button, the time, and a scrub track made of the video's parts
   (intro screens, the piece, outro screens) that fill as the video goes, with their names — or only a sign when
   a part is narrow — and the time under the pointer.
+- **Step 1, laid out again:** score and music on the left, with the saved projects under them as a tall list
+  (name and when it was saved, the count beside the title; it showed two projects at a time); on the right, the
+  video format in two columns over the colour screen, whose choices sit in two columns beside the picker.
+- **A tempo mark glows for two bars** (from its note to the start of the bar after next).
+- **The step list is as wide as its longest name**, so no language spills out of it; long labels on the
+  background tab and the staff buttons wrap instead of being cut.
 - **The cursor line is off by default** (switch it on in step 3's View tab); saved projects keep their own setting.
 - **The window opens maximized.**
 - **"Embers" is now "Glitter"** (it is the same soft, rising effect; the name fits it better).
@@ -42,6 +48,9 @@ All notable changes to this project are documented here. The format follows
   step 2.
 
 ### Fixed
+- **A tempo mark crossed by a slur** no longer keeps glowing with the slur in the video and the preview of step 4:
+  a slur's wide box lit whatever text lay under it; slurs and ties are now lit on a layer of their own.
+- **One sound per click** on the video format buttons (a click on a label also clicks its input: two sounds).
 - **Dense passages no longer stutter in the preview.** The halo of the lit notes was a CSS filter on each lit
   element of the whole score drawing; it is now drawn on one canvas behind the score, the same way the video
   draws it (a blurred shadow of each shape in its staff's colour). Measured on a dense prelude over 10 s of

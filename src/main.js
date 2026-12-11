@@ -692,8 +692,14 @@ uiSoundToggle.checked = Sfx.enabled;
 uiSoundToggle.addEventListener("change", () => Sfx.setEnabled(uiSoundToggle.checked));
 document.addEventListener("click", (e) => {
   const el = e.target.closest && e.target.closest("button, .d-btn, .pill, .pill-mini, .format-pill, .toggle-row, .step-indicator, .project-pill-item, .card-list li, input[type=checkbox]");
-  if (el && !el.disabled && !el.classList.contains("locked")) Sfx.drop(0, !el.classList.contains("is-primary"));
+  if (!el || el.disabled || el.classList.contains("locked")) return;
+  // a click on a label also clicks its input (format pills, toggles): one sound for the two
+  const now = performance.now();
+  if (now - uiClickAt < 80) return;
+  uiClickAt = now;
+  Sfx.drop(0, !el.classList.contains("is-primary"));
 }, true);
+var uiClickAt = -1e9;
 
 // ---- Drag & drop ----
 function setupDropZone(wrapEl, onFile) {
@@ -3524,6 +3530,9 @@ async function refreshProjectsList() {
   const list = await projectStore.listProjects();
   if (token !== projectsListToken) return; // daha yeni bir istek var
   projectsListContainer.innerHTML = "";
+  const countEl = $("projects-count");
+  countEl.textContent = String(list.length);
+  countEl.hidden = list.length === 0;
   if (list.length === 0) {
     const span = document.createElement("span");
     span.className = "no-projects-text";
@@ -3537,7 +3546,19 @@ async function refreshProjectsList() {
 
     const label = document.createElement("span");
     label.textContent = p.name;
+    label.title = p.name;
     pill.appendChild(label);
+    if (p.savedAt) { // when it was saved, in the interface language
+      const when = document.createElement("small");
+      when.className = "project-when";
+      const d = new Date(p.savedAt);
+      const sameDay = d.toDateString() === new Date().toDateString();
+      try {
+        when.textContent = new Intl.DateTimeFormat(document.documentElement.lang || undefined, sameDay ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" }).format(d);
+        when.title = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: "medium", timeStyle: "short" }).format(d);
+      } catch (_) { when.textContent = d.toLocaleDateString(); }
+      pill.appendChild(when);
+    }
 
     const del = document.createElement("button");
     del.className = "project-pill-del";

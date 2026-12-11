@@ -159,10 +159,12 @@ function seekVideo(video, time) {
 // ---------------------------------------------------------------------------------------------
 // ScoreRaster: rasterises the SVG strip in tiles, on demand.
 // CRITICAL: one big canvas fails silently above ~16k px, hence tiles.
-//   "base" = the score; "notes" / "beam" / "expr" = highlight layers, tinted with the glow colour.
+//   "base" = the score; "notes" / "beam" / "curve" / "expr" = highlight layers, tinted with the glow colour.
+//   1.1.3: slurs and ties are a layer of their own — a slur's wide box lit the text under it (a tempo mark the
+//   slur crossed kept glowing as long as the slur).
 // ---------------------------------------------------------------------------------------------
 /** Highlight layers (rect.layer values from timelineBuilder). */
-export const HIGHLIGHT_LAYERS = ["notes", "beam", "expr"];
+export const HIGHLIGHT_LAYERS = ["notes", "beam", "curve", "expr"];
 
 /**
  * A copy of the score without what the preview's playback put on it at that moment (the lit notes, the inline
@@ -183,7 +185,7 @@ function withoutPreviewFx(clone) {
 
 export class ScoreRaster {
   /**
-   * @param opts.markGroups { notes, beam, expr }: elements of each highlight layer.
+   * @param opts.markGroups { notes, beam, curve, expr }: elements of each highlight layer.
    *   CRITICAL: separate layers — a beam's wide box must not light the stems of other notes under it.
    */
   static async create(opts) {
@@ -1083,7 +1085,7 @@ export class RenderEngine {
       tmp.width = 0;
     };
     try {
-      const markGroups = { notes: new Set(), beam: new Set(), expr: new Set() };
+      const markGroups = { notes: new Set(), beam: new Set(), curve: new Set(), expr: new Set() };
       const glowItems = pb.timedItems && pb.timedItems.length ? pb.timedItems : steps;
       for (const s of glowItems) {
         (s.elements || []).forEach((el, i) => {
@@ -1093,7 +1095,7 @@ export class RenderEngine {
       }
       raster = await ScoreRaster.create({
         svgEl,
-        markGroups: { notes: [...markGroups.notes], beam: [...markGroups.beam], expr: [...markGroups.expr] },
+        markGroups: { notes: [...markGroups.notes], beam: [...markGroups.beam], curve: [...markGroups.curve], expr: [...markGroups.expr] },
         svgW: layout.svgW, svgH: layout.svgH, scale: k, isDark, activeColor, withNotes: true
       });
       if (this._cancel) throw new RenderError("CANCELLED");

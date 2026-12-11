@@ -1,7 +1,7 @@
 // timelineBuilder.js — walks the OSMD cursor and builds:
 //   steps : one per onset { x, beat, beats, fermataBeats } → scrolling and timing
 //   items : glow items { startBeat, endBeat, elements, rects (with layer), slot } → each note / rest / beam /
-//           slur / tie / expression lit for its OWN written duration
+//           slur / tie / expression lit for its OWN written duration (slurs and ties: highlight layer "curve")
 // CRITICAL: durations come from timestamp differences (not note lengths), so polyphony and rests never drift.
 // CRITICAL: OSMD draws stems/beams of beamed notes, ledger lines and expressions OUTSIDE the note group —
 //           they are collected separately (outsideParts, SPAN/POINT selectors). Class names are OSMD 2.3.1's.
@@ -647,7 +647,7 @@ class ItemCollector {
       el.setAttribute("fill", "#000000");
       el.setAttribute("stroke", "none");
       svg.appendChild(el);
-      this._spanItem([el], a.beat, b.beat + b.len, a.slot, "expr", "flow");
+      this._spanItem([el], a.beat, b.beat + b.len, a.slot, "curve", "flow");
     }
   }
 
@@ -689,11 +689,11 @@ class ItemCollector {
     for (const { slur, els, slot } of this.pendingSlurs) {
       this._fixSlur(els, this.noteInfo.get(slur.StartNote), this.noteInfo.get(slur.EndNote));
       const [s, e] = range([slur.StartNote, slur.EndNote].filter(Boolean));
-      this._spanItem(els, s, e, slot, "expr", "flow");
+      this._spanItem(els, s, e, slot, "curve", "flow");
     }
     for (const { tie, els, slot } of this.pendingTies) {
       const [s, e] = range(tie.Notes || [tie.StartNote]);
-      this._spanItem(els, s, e, slot, "expr", "flow");
+      this._spanItem(els, s, e, slot, "curve", "flow");
     }
   }
 
@@ -767,6 +767,15 @@ class ItemCollector {
       if (!marks.has(m)) marks.set(m, []);
       marks.get(m).push(el);
     });
+    // a tempo mark stays lit for two bars: from its note to the start of the bar after next (or the score's end)
+    const mb = steps.measures || [];
+    const lastBeat = steps.length ? steps[steps.length - 1].beat + (steps[steps.length - 1].beats || 0) : 0;
+    const twoBarsFrom = (beat) => {
+      let i = -1;
+      for (let j = 0; j < mb.length; j++) if (mb[j] <= beat + 1e-6) i = j; else break;
+      if (i < 0) return beat;
+      return i + 2 < mb.length ? mb[i + 2] : Math.max(lastBeat, beat);
+    };
     for (const els of marks.values()) {
       const rs = els.map((el) => rectOf(el, this.svgRect));
       if (rs.some((r) => !r)) continue;
@@ -776,7 +785,7 @@ class ItemCollector {
       let best = null;
       for (const s of steps) if (s.x <= x0 + 12) best = s; else break;
       best = best || steps[0];
-      this._spanItem(els, best.beat, Math.max(stepEnd(best), best.beat + TEXT_MIN_BEATS), slotForY(yMid), "expr", "glint");
+      this._spanItem(els, best.beat, Math.max(stepEnd(best), best.beat + TEXT_MIN_BEATS, twoBarsFrom(best.beat)), slotForY(yMid), "expr", "glint");
     }
     svg.querySelectorAll(TEXT_SELECTOR).forEach((el) => {
       if (seen.has(el) || (el.parentNode && el.parentNode.closest && el.parentNode.closest(TEXT_SELECTOR))) return;
@@ -896,6 +905,21 @@ export function buildTimeline(osmd, containerEl, { crossSlurs = null, symbols = 
   attachExpressions(svg, svgRect, steps);
   extendBeams(steps);
 
+  // where each measure starts (beats), for the per-measure speed of the live info and
+  // how long a tempo mark glows (two bars)
+  const mBeats = [];
+  const mNums = [];
+  for (const m of (osmd.Sheet && osmd.Sheet.SourceMeasures) || []) {
+    const ts = m && m.AbsoluteTimestamp;
+    const b = ts && typeof ts.RealValue === "number" ? ts.RealValue * 4 : NaN;
+    if (Number.isFinite(b) && (!mBeats.length || b > mBeats[mBeats.length - 1] + 1e-6)) {
+      mBeats.push(b);
+      mNums.push(Number.isFinite(m.MeasureNumber) ? m.MeasureNumber : mBeats.length);
+    }
+  }
+  steps.measures = mBeats;
+  steps.measureNumbers = mNums; // the bar numbers as printed (a pickup bar is 0)
+
   if (hasBeats) {
     // the marks OSMD leaves out, at their notes; then each note's marks become items of their own
     const marks = (symbols && symbols.marks) || [];
@@ -929,19 +953,6 @@ export function buildTimeline(osmd, containerEl, { crossSlurs = null, symbols = 
     steps.items = steps.map((s) => ({ startBeat: s.beat, endBeat: s.beat + s.beats, elements: s.elements, rects: s.rects, slot: 0 }));
   }
   steps.hasSecondStaff = steps.items.some((i) => i.slot === 1);
-  // where each measure starts (beats), for the per-measure speed of the live info
-  const mBeats = [];
-  const mNums = [];
-  for (const m of (osmd.Sheet && osmd.Sheet.SourceMeasures) || []) {
-    const ts = m && m.AbsoluteTimestamp;
-    const b = ts && typeof ts.RealValue === "number" ? ts.RealValue * 4 : NaN;
-    if (Number.isFinite(b) && (!mBeats.length || b > mBeats[mBeats.length - 1] + 1e-6)) {
-      mBeats.push(b);
-      mNums.push(Number.isFinite(m.MeasureNumber) ? m.MeasureNumber : mBeats.length);
-    }
-  }
-  steps.measures = mBeats;
-  steps.measureNumbers = mNums; // the bar numbers as printed (a pickup bar is 0)
   for (const s of steps) { delete s._left; delete s._right; }
   return steps;
 }
