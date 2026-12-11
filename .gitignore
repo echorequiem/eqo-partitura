@@ -8,6 +8,7 @@ release/
 *.blockmap
 Eqo-Partitura.exe
 Eqo-Partitura-Setup.exe
+Eqo-Partitura-*.exe
 *.AppImage
 smoke/
 

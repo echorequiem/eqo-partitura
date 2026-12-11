@@ -1,27 +1,17 @@
 // playbackEngine.js — timeline (tempo map, fermatas, glow items) and the page-3 preview player.
 // CRITICAL: the render engine uses the same getStateAtTime() / getActiveItemsAt(), so preview = video.
+import { fxLook, remapStops, trillRate, trillLevel, flowStops } from "./glowFx.js";
+export { trillRate, trillLevel, flowStops };
 
 /** MuseScore 4 default for a normal fermata: ×2.0 (short 1.5, long 3.0, very long 4.0). */
 export const DEFAULT_FERMATA_STRETCH = 2.0;
 
-// =================================================================================================
-// Animated glows, shared by the preview (DOM) and the render (canvas) so both look the same.
-//   fx "trill": the note shimmers at a real trill speed (32nd notes at the local tempo, 6–14 notes/s)
-//   fx "flow" : slurs / ties fill from left to right like running water, following the playhead
-// =================================================================================================
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
+/** Seconds the camera takes to glide to where the music jumps (repeats played, form.js). */
+const JUMP_GLIDE = 0.4;
 
-/** Trill notes per second at a tempo: 32nd notes, kept in the range players actually trill at. */
-export const trillRate = (bpm) => Math.min(14, Math.max(6, (8 * bpm) / 60));
-
-/** Glow strength 0…1 of a trill item at t: bright on the main note, dim on the upper one, steady at the end. */
-export function trillLevel(it, t) {
-  const dt = t - it.startTime;
-  const dur = it.endTime - it.startTime;
-  if (dt < 0.06 || dt > dur * 0.92) return 1; // clear start, resolved ending
-  const wave = 0.5 + 0.5 * Math.cos(Math.PI * it.trillRate * dt); // one bright pulse per main/upper pair
-  return 0.3 + 0.7 * Math.pow(wave, 1.6);
-}
+// =================================================================================================
+// Animated glows: each kind of symbol has its own (glowFx.js), the same in the preview (here) and the video.
+// =================================================================================================
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 let flowSeq = 0;
@@ -35,37 +25,75 @@ function hexRgb(hex) {
 const mixRgb = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
 function clearFlow(el) {
-  const targets = el.matches("path, rect, polygon") ? [el] : el.querySelectorAll("path, rect, polygon");
+  const targets = el.matches("path, rect, polygon, text") ? [el] : el.querySelectorAll("path, rect, polygon, text");
   for (const p of targets) { p.style.removeProperty("fill"); p.style.removeProperty("stroke"); }
   if (el._flowGrad) { el._flowGrad.remove(); el._flowGrad = null; }
 }
 
-const FLOW_WAVE = 30; // px (score layout), ripple wavelength
-const FLOW_SPEED = 55; // px/s, ripples run with the music
+/** Inline look of an element (opacity; its halo and white-hot flash are drawn by _drawGlow) — cleared by clearLook.
+ *  1.1.2: no CSS filter any more. A drop-shadow filter on every lit element of the big score drawing was what made
+ *  dense passages stutter (measured: 100+ frames over 33 ms in 10 s with it, none without). */
+function applyLook(el, look) {
+  el.style.opacity = look.alpha >= 0.999 ? "" : look.alpha.toFixed(3);
+  el._look = look;
+}
+function clearLook(el) {
+  el.style.opacity = "";
+  el._look = null;
+}
 
-/**
- * Water-like fill of a slur / tie at playhead x (score px) and time t.
- * -> { x0, w, stops: [offset 0…1, level 0…1][], crest: offset } | null. Level 0 = unlit, 1 = full glow.
- */
-export function flowStops(it, x, t) {
-  let x0 = Infinity, x1 = -Infinity;
-  for (const r of it.rects) { x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w); }
-  const w = x1 - x0;
-  if (!(w > 0)) return null;
-  const front = clamp01((x - x0) / w + 6 / w); // slightly ahead of the playhead
-  if (front >= 1) return { x0, w, stops: [[0, 1], [1, 1]], crest: -1 };
-  const feather = Math.min(0.3, Math.max(16 / w, 0.05));
-  const head = Math.max(0, front - feather / 2);
-  const stops = [];
-  const step = Math.max(FLOW_WAVE / 6, w / 48) / w; // ≤ ~50 stops
-  for (let o = 0; o < head; o += step) {
-    const px = o * w;
-    stops.push([o, 0.78 + 0.22 * (0.5 + 0.5 * Math.sin((2 * Math.PI * (px - t * FLOW_SPEED)) / FLOW_WAVE))]);
+const GLOW_SHAPES = "path, rect, polygon, polyline, ellipse, circle, line";
+const GLOW_OFF = 30000; // the shape is drawn this far off the canvas: only its shadow (the halo) lands on it
+
+/** A lit element's outline for the glow canvas: Path2D per shape, each with its matrix to the score track's
+ *  top-left (CSS px), and the beam-part clip if it has one. null: nothing to draw (text: its CSS glow stays). */
+function glowGeometry(el, trackRect) {
+  const shapes = el.matches(GLOW_SHAPES) ? [el] : [...el.querySelectorAll(GLOW_SHAPES)];
+  if (!shapes.length) return null;
+  const toTrack = new DOMMatrix([1, 0, 0, 1, -trackRect.left, -trackRect.top]);
+  const rel = (node) => {
+    const m = node.getScreenCTM && node.getScreenCTM();
+    return m ? toTrack.multiply(new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f])) : null;
+  };
+  const out = { parts: [], clip: null, x0: Infinity, x1: -Infinity };
+  for (const sh of shapes) {
+    const m = rel(sh);
+    if (!m) continue;
+    const a = (n) => parseFloat(sh.getAttribute(n)) || 0;
+    const p = new Path2D();
+    const tag = sh.tagName.toLowerCase();
+    if (tag === "path") { const d = sh.getAttribute("d"); if (!d) continue; p.addPath(new Path2D(d)); }
+    else if (tag === "rect") p.rect(a("x"), a("y"), a("width"), a("height"));
+    else if (tag === "circle") p.ellipse(a("cx"), a("cy"), a("r"), a("r"), 0, 0, Math.PI * 2);
+    else if (tag === "ellipse") p.ellipse(a("cx"), a("cy"), a("rx"), a("ry"), 0, 0, Math.PI * 2);
+    else if (tag === "line") { p.moveTo(a("x1"), a("y1")); p.lineTo(a("x2"), a("y2")); }
+    else {
+      const pts = (sh.getAttribute("points") || "").trim().split(/[\s,]+/).map(Number);
+      for (let i = 0; i + 1 < pts.length; i += 2) i ? p.lineTo(pts[i], pts[i + 1]) : p.moveTo(pts[i], pts[i + 1]);
+      if (tag === "polygon") p.closePath();
+    }
+    const fillAttr = sh.getAttribute("fill");
+    const strokeAttr = sh.getAttribute("stroke");
+    const fill = fillAttr !== "none" && tag !== "line";
+    const stroke = !!strokeAttr && strokeAttr !== "none";
+    if (!fill && !stroke) continue;
+    let b = null;
+    try { b = sh.getBoundingClientRect(); } catch (_) { /* not rendered */ }
+    if (b) { out.x0 = Math.min(out.x0, b.left - trackRect.left); out.x1 = Math.max(out.x1, b.right - trackRect.left); }
+    out.parts.push({ p, m, fill, stroke, lw: parseFloat(sh.getAttribute("stroke-width")) || 1 });
   }
-  stops.push([head, 1]);
-  stops.push([Math.min(1, front + feather / 2), 0]);
-  if (front + feather / 2 < 1) stops.push([1, 0]);
-  return { x0, w, stops, crest: head };
+  // a beam's lit part (timelineBuilder beamCopy) shows only inside its clip rectangle
+  const clipRef = /url\(#([^)]+)\)/.exec(el.getAttribute("clip-path") || "");
+  if (clipRef) {
+    const r = el.ownerSVGElement && el.ownerSVGElement.querySelector(`#${CSS.escape(clipRef[1])} rect`);
+    const m = rel(el);
+    if (r && m) {
+      const c = new Path2D();
+      c.rect(+r.getAttribute("x"), +r.getAttribute("y"), +r.getAttribute("width"), +r.getAttribute("height"));
+      out.clip = { p: c, m };
+    }
+  }
+  return out.parts.length ? out : null;
 }
 
 export class PlaybackEngine {
@@ -290,8 +318,11 @@ export class PlaybackEngine {
     if (this.tempoWords) {
       resetBeats = [...this.tempoWords.resets];
       for (const d of this.tempoDiamonds) {
-        const s = this.steps.find((st) => st.x >= d.xPx);
-        if (s) resetBeats.push(s.beat);
+        // every time the music passes the diamond (repeats played: once per pass)
+        this.steps.forEach((st, i) => {
+          const prev = this.steps[i - 1];
+          if (st.x >= d.xPx && (!prev || prev.x < d.xPx || prev.jump)) resetBeats.push(st.beat);
+        });
       }
       resetBeats.sort((a, b) => a - b);
     }
@@ -429,7 +460,16 @@ export class PlaybackEngine {
     if (next) {
       const span = cur.endTime - cur.startTime;
       const p = span > 0 ? Math.max(0, Math.min(1, (t - cur.startTime) / span)) : 1;
-      x = cur.x + (next.x - cur.x) * p;
+      if (cur.jump) {
+        // the music jumps (a repeat, an ending skipped, D.C. / D.S. / Coda): the camera stays on the last note,
+        // then glides to where the music goes on in the last moment of it (eased)
+        const g = Math.min(JUMP_GLIDE, span * 0.45);
+        const q = g > 0 ? Math.max(0, Math.min(1, (t - (cur.endTime - g)) / g)) : 1;
+        const e = q * q * (3 - 2 * q);
+        x = cur.x + (next.x - cur.x) * e;
+      } else {
+        x = cur.x + (next.x - cur.x) * p;
+      }
     }
     return { x, index: lo, step: cur, active: true };
   }
@@ -447,21 +487,29 @@ export class PlaybackEngine {
     return lo;
   }
 
-  /** Inverse of getStateAtTime: time at strip position x. */
-  getTimeAtX(x) {
+  /**
+   * Inverse of getStateAtTime: time at strip position x. With repeats played a bar comes more than once: the
+   * time nearest to `near` (default: now) is taken.
+   */
+  getTimeAtX(x, near = this.getTime()) {
     const steps = this.timedSteps;
     const n = steps.length;
     if (n === 0) return 0;
     if (x <= steps[0].x) return 0;
+    let best = null;
     for (let i = 0; i < n - 1; i++) {
       const a = steps[i];
       const b = steps[i + 1];
-      if (x < b.x) {
-        const p = b.x > a.x ? (x - a.x) / (b.x - a.x) : 0;
-        return a.startTime + (a.endTime - a.startTime) * Math.max(0, Math.min(1, p));
-      }
+      if (a.jump || !(x >= a.x && x < b.x)) continue;
+      const p = b.x > a.x ? (x - a.x) / (b.x - a.x) : 0;
+      const t = a.startTime + (a.endTime - a.startTime) * Math.max(0, Math.min(1, p));
+      if (best === null || Math.abs(t - near) < Math.abs(best - near)) best = t;
     }
-    return steps[n - 1].startTime;
+    if (best !== null) return best;
+    // right of a segment's last note (or of the very last one)
+    let last = null;
+    for (const st of steps) if (st.x <= x && (last === null || Math.abs(st.startTime - near) < Math.abs(last.startTime - near))) last = st;
+    return last ? last.startTime : steps[n - 1].startTime;
   }
 
   /** Start time of the previous / next note (arrow keys). */
@@ -563,7 +611,7 @@ export class PlaybackEngine {
     const active = t >= 0 ? this.getActiveItemsAt(t) : [];
     this._applyFx(active, t); // animated glows change every frame
     const key = active.length ? active.map((it) => it.startTime + ":" + it.endTime).join("|") : "";
-    if (key === this._activeKey) return;
+    if (key === this._activeKey) { this._drawGlow(); return; }
     this._activeKey = key;
 
     const next = new Map();
@@ -577,37 +625,117 @@ export class PlaybackEngine {
       el.classList.toggle("glow-b", slot === 1);
     }
     this._lit = next;
+    this._drawGlow();
   }
 
-  /** Trill shimmer (opacity) and slur / tie flow (SVG gradient fill) on the lit elements. */
+  /** The halo of the lit notes, as the video draws it (a blurred shadow of each shape in its staff's colour),
+   *  on one canvas behind the score — instead of a CSS filter on each element. Also called when the score moves. */
+  _drawGlow() {
+    let cv = this._glowCanvas;
+    if (!cv || !cv.isConnected) {
+      cv = this._glowCanvas = document.createElement("canvas");
+      cv.className = "glow-canvas";
+      this.trackEl.before(cv);
+      this._glowGeo = new WeakMap();
+    }
+    const vw = this.viewportEl.clientWidth;
+    const vh = this.viewportEl.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.max(1, Math.round(vw * dpr));
+    const H = Math.max(1, Math.round(vh * dpr));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (!this._lit.size) return;
+    const vr = this.viewportEl.getBoundingClientRect();
+    const tr = this.trackEl.getBoundingClientRect();
+    // a new layout (zoom, size, a new score): outlines measured again
+    const key = `${Math.round(tr.width)}x${Math.round(tr.height)}|${vw}x${vh}`;
+    if (key !== this._glowKey) { this._glowKey = key; this._glowGeo = new WeakMap(); }
+    const now = performance.now();
+    if (!this._glowColors || now - this._glowColorsAt > 400) {
+      const cs = getComputedStyle(document.documentElement);
+      const c1 = cs.getPropertyValue("--active-note-color").trim() || "#ff0000";
+      this._glowColors = [c1, cs.getPropertyValue("--active-note-color-2").trim() || c1];
+      this._glowColorsAt = now;
+    }
+    const ox = tr.left - vr.left;
+    const oy = tr.top - vr.top;
+    const shade = (g, color, blur, alpha) => {
+      if (g.clip) {
+        const c = g.clip.m;
+        ctx.save();
+        ctx.setTransform(dpr * c.a, dpr * c.b, dpr * c.c, dpr * c.d, dpr * (c.e + ox), dpr * (c.f + oy));
+        ctx.clip(g.clip.p);
+      }
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = blur * dpr;
+      ctx.shadowOffsetX = GLOW_OFF;
+      for (const part of g.parts) {
+        const m = part.m;
+        ctx.setTransform(dpr * m.a, dpr * m.b, dpr * m.c, dpr * m.d, dpr * (m.e + ox) - GLOW_OFF, dpr * (m.f + oy));
+        if (part.fill) ctx.fill(part.p);
+        if (part.stroke) { ctx.lineWidth = part.lw; ctx.stroke(part.p); }
+      }
+      if (g.clip) ctx.restore();
+    };
+    ctx.fillStyle = "#000";
+    ctx.strokeStyle = "#000";
+    for (const [el, slot] of this._lit) {
+      let g = this._glowGeo.get(el);
+      if (g === undefined) {
+        g = glowGeometry(el, tr);
+        this._glowGeo.set(el, g);
+        el.classList.toggle("glow-css", !g); // text: the CSS halo stays (few elements)
+      }
+      if (!g || g.x1 + ox < -40 || g.x0 + ox > vw + 40) continue;
+      const look = el._look;
+      const alpha = look ? look.alpha : 1;
+      if (!(alpha > 0.01)) continue;
+      shade(g, this._glowColors[slot === 1 ? 1 : 0], 6 * ((look && look.glow) || 1), alpha);
+      const fl = (look && look.flash) || 0;
+      if (fl > 0.02) shade(g, "rgba(255,255,255,0.9)", 1.5 + 3 * fl, alpha * fl);
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = "transparent";
+  }
+
+  /** Each lit item's own animated glow (glowFx.fxLook): a look (opacity / halo / flash) or a moving fill. */
   _applyFx(active, t) {
-    if (!this._fxEls) this._fxEls = new Map(); // element -> "trill" | "flow"
+    if (!this._fxEls) this._fxEls = new Map(); // element -> "look" | "flow"
     const now = new Map();
     let x = null;
     let colors = null;
     const dark = this.viewportEl.classList.contains("dark-anim-theme");
     for (const it of active) {
-      if (it.fx === "trill") {
-        const a = trillLevel(it, t).toFixed(3);
-        for (const el of it.elements) { el.style.opacity = a; now.set(el, "trill"); }
-      } else if (it.fx === "flow") {
-        if (x === null) x = this.getStateAtTime(t).x;
+      if (!it.fx) continue;
+      if (x === null) x = this.getStateAtTime(t).x;
+      const look = fxLook(it, t, x);
+      if (!look) continue;
+      if (look.flow) {
         if (!colors) {
           const cs = getComputedStyle(document.documentElement);
           const c1 = cs.getPropertyValue("--active-note-color").trim() || "#ff0000";
           colors = [c1, cs.getPropertyValue("--active-note-color-2").trim() || c1];
         }
-        const flow = flowStops(it, x, t);
-        if (!flow) continue;
-        for (const el of it.elements) {
-          this._paintFlow(el, flow, colors[it.slot === 1 ? 1 : 0], dark ? "#ffffff" : "#000000");
+        const flow = look.flow;
+        const vertical = flow.axis === "y";
+        it.elements.forEach((el, i) => {
+          const r = it.rects[i];
+          // the stops are over the whole item; each element's gradient covers only its own box
+          const own = r ? remapStops(flow, vertical ? r.y : r.x, vertical ? r.h : r.w) : flow;
+          this._paintFlow(el, { stops: own.stops, crest: own.crest, vertical }, colors[it.slot === 1 ? 1 : 0], dark ? "#ffffff" : "#000000");
           now.set(el, "flow");
-        }
+        });
+      } else {
+        for (const el of it.elements) { applyLook(el, look); now.set(el, "look"); }
       }
     }
     for (const [el, kind] of this._fxEls) {
       if (now.get(el) === kind) continue;
-      if (kind === "trill") el.style.opacity = "";
+      if (kind === "look") clearLook(el);
       else clearFlow(el);
     }
     this._fxEls = now;
@@ -626,22 +754,34 @@ export class PlaybackEngine {
       }
       grad = document.createElementNS(SVG_NS, "linearGradient");
       grad.id = "echo-flow-" + ++flowSeq;
-      grad.setAttribute("x1", "0"); grad.setAttribute("x2", "1"); grad.setAttribute("y1", "0"); grad.setAttribute("y2", "0");
       defs.append(grad);
       el._flowGrad = grad;
     }
+    // left → right, or bottom → top (an arpeggio climbs). In the element's own user space: a gradient over the
+    // bounding box (the default) is not drawn at all on a box with no height — a straight rit. / 8va / pedal line
+    // vanished while it was lit.
+    if (!el._flowBox) {
+      let b = null;
+      try { b = el.getBBox(); } catch (_) { /* not rendered */ }
+      el._flowBox = b && (b.width > 0 || b.height > 0) ? { x: b.x, y: b.y, w: b.width, h: b.height } : { x: 0, y: 0, w: 1, h: 1 };
+    }
+    const fb = el._flowBox;
+    grad.setAttribute("gradientUnits", "userSpaceOnUse");
+    grad.setAttribute("x1", String(fb.x)); grad.setAttribute("x2", String(flow.vertical ? fb.x : fb.x + Math.max(fb.w, 1e-3)));
+    grad.setAttribute("y1", String(flow.vertical ? fb.y + Math.max(fb.h, 1e-3) : fb.y)); grad.setAttribute("y2", String(fb.y));
     const g = hexRgb(glow);
     const b = hexRgb(base);
     const crest = mixRgb(g, [255, 255, 255], 0.45);
     const html = [];
     const stop = (o, rgb) => html.push(`<stop offset="${(o * 100).toFixed(2)}%" stop-color="rgb(${rgb.map(Math.round).join(",")})"/>`);
+    // offsets of a vertical flow count from the bottom (gradient y1 = 1)
     for (const [o, level] of flow.stops) {
       if (flow.crest >= 0 && Math.abs(o - flow.crest) < 1e-9) stop(o, crest);
       else stop(o, mixRgb(b, g, level));
     }
     grad.innerHTML = html.join("");
     const url = `url(#${grad.id})`;
-    const targets = el.matches("path, rect, polygon") ? [el] : el.querySelectorAll("path, rect, polygon");
+    const targets = el.matches("path, rect, polygon, text") ? [el] : el.querySelectorAll("path, rect, polygon, text");
     for (const p of targets) {
       // CRITICAL: inline !important is needed to win over the .note-active fill rule
       if (p.getAttribute("fill") !== "none") p.style.setProperty("fill", url, "important");
@@ -654,5 +794,6 @@ export class PlaybackEngine {
     const translateX = viewportCenter - noteX;
     this.trackEl.style.transform = `translate(${translateX}px, -50%)`;
     this.trackEl.dataset.currentX = String(translateX);
+    if (!this.isPlaying && this._lit.size) this._drawGlow(); // paused and moved: the halos move along
   }
 }

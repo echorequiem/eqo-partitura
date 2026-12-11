@@ -15,8 +15,8 @@ const partAt = (list, t) => {
   for (const p of list) if (t < p.start + p.duration) return p;
   return list[list.length - 1] || null;
 };
-import { drawAmbientFx } from "./ambientFx.js";
-import { trillLevel, flowStops } from "./playbackEngine.js";
+import { drawAmbientFx, fxAny } from "./ambientFx.js";
+import { fxLook } from "./glowFx.js";
 import { withScoreFont } from "./scoreFont.js";
 
 const WRITE_CHUNK = 8 * 1024 * 1024; // bytes per disk write
@@ -159,14 +159,33 @@ function seekVideo(video, time) {
 // ---------------------------------------------------------------------------------------------
 // ScoreRaster: rasterises the SVG strip in tiles, on demand.
 // CRITICAL: one big canvas fails silently above ~16k px, hence tiles.
-//   "base" = the score; "notes" / "beam" / "expr" = highlight layers, tinted with the glow colour.
+//   "base" = the score; "notes" / "beam" / "curve" / "expr" = highlight layers, tinted with the glow colour.
+//   1.1.2: slurs and ties are a layer of their own — a slur's wide box lit the text under it (a tempo mark the
+//   slur crossed kept glowing as long as the slur).
 // ---------------------------------------------------------------------------------------------
 /** Highlight layers (rect.layer values from timelineBuilder). */
-export const HIGHLIGHT_LAYERS = ["notes", "beam", "expr"];
+export const HIGHLIGHT_LAYERS = ["notes", "beam", "curve", "expr"];
+
+/**
+ * A copy of the score without what the preview's playback put on it at that moment (the lit notes, the inline
+ * glows and the moving fills): a pedal lit at 0:00 kept its white-based fill in the video's picture of the score,
+ * which the dark theme then turned black.
+ */
+function withoutPreviewFx(clone) {
+  for (const el of clone.querySelectorAll(".note-active, .glow-b")) el.classList.remove("note-active", "glow-b");
+  for (const el of clone.querySelectorAll("[style]")) {
+    for (const prop of ["fill", "stroke"]) if (/echo-flow/.test(el.style.getPropertyValue(prop))) el.style.removeProperty(prop);
+    if (/drop-shadow|brightness/.test(el.style.filter || "")) el.style.removeProperty("filter");
+    if (el.style.opacity !== "" && !el.closest("defs")) el.style.removeProperty("opacity");
+    if (!el.getAttribute("style")) el.removeAttribute("style");
+  }
+  for (const d of clone.querySelectorAll("defs.echo-fx")) d.remove();
+  return clone;
+}
 
 export class ScoreRaster {
   /**
-   * @param opts.markGroups { notes, beam, expr }: elements of each highlight layer.
+   * @param opts.markGroups { notes, beam, curve, expr }: elements of each highlight layer.
    *   CRITICAL: separate layers — a beam's wide box must not light the stems of other notes under it.
    */
   static async create(opts) {
@@ -204,7 +223,7 @@ export class ScoreRaster {
     }
     let text;
     try {
-      const clone = svgEl.cloneNode(true);
+      const clone = withoutPreviewFx(svgEl.cloneNode(true));
       clone.setAttribute("width", String(this.svgW));
       clone.setAttribute("height", String(this.svgH));
       clone.removeAttribute("style");
@@ -688,10 +707,12 @@ export class RenderEngine {
         }
         const color = f.colors[slot];
         if (rects.length) this._drawHighlight(f, rects, scrollOut, color);
-        // same shimmer / flow as the preview (playbackEngine.trillLevel / flowStops)
+        // each symbol's own glow, the same as the preview's (glowFx.fxLook)
         for (const it of animated) {
-          if (it.fx === "trill") this._drawHighlight(f, it.rects, scrollOut, color, { alpha: trillLevel(it, t) });
-          else this._drawHighlight(f, it.rects, scrollOut, color, { flow: flowStops(it, st.x, t) });
+          const look = fxLook(it, t, st.x);
+          if (!look) this._drawHighlight(f, it.rects, scrollOut, color);
+          else if (look.flow) this._drawHighlight(f, it.rects, scrollOut, color, { flow: look.flow });
+          else this._drawHighlight(f, it.rects, scrollOut, color, look);
         }
       }
     }
@@ -723,9 +744,9 @@ export class RenderEngine {
   }
 
   /** Draws the lit items in the glow colour with a soft glow (video counterpart of .note-active). */
-  _drawHighlight(f, allRects, scrollOut, color, { alpha = 1, flow = null } = {}) {
+  _drawHighlight(f, allRects, scrollOut, color, { alpha = 1, flow = null, glow = 1, flash = 0 } = {}) {
     const { ctx, tmp, tmpCtx, k, W, H } = f;
-    const blur = Math.max(2, 6 * k);
+    const blur = Math.max(2, 6 * k) * glow;
 
     // on-screen boxes in output space + their union
     const boxes = [];
@@ -766,7 +787,18 @@ export class RenderEngine {
     }
 
     // 1b) slur / tie flow: keep the lit part (left of the front, with ripples) and brighten the crest
-    if (flow) {
+    if (flow && flow.axis === "y") {
+      // an arpeggio: from the bottom up
+      const gy1 = f.svgTop + (flow.y0 + flow.h) * k;
+      const gh = flow.h * k;
+      const mask = tmpCtx.createLinearGradient(0, gy1, 0, gy1 - gh);
+      for (const [o, level] of flow.stops) mask.addColorStop(clamp(o, 0, 1), `rgba(0,0,0,${level})`);
+      tmpCtx.save();
+      tmpCtx.globalCompositeOperation = "destination-in";
+      tmpCtx.fillStyle = mask;
+      tmpCtx.fillRect(rx0, ry0, rw, rh);
+      tmpCtx.restore();
+    } else if (flow) {
       const gx0 = flow.x0 * k - scrollOut;
       const gw = flow.w * k;
       const mask = tmpCtx.createLinearGradient(gx0, 0, gx0 + gw, 0);
@@ -777,7 +809,7 @@ export class RenderEngine {
       tmpCtx.fillRect(rx0, ry0, rw, rh);
       if (flow.crest >= 0) {
         const cx = gx0 + flow.crest * gw;
-        const cw = Math.max(8 * k, gw * 0.06);
+        const cw = flow.wide ? Math.max(10 * k, gw * 0.12) : Math.max(8 * k, gw * 0.06);
         const shine = tmpCtx.createLinearGradient(cx - cw, 0, cx + cw, 0);
         shine.addColorStop(0, "rgba(255,255,255,0)");
         shine.addColorStop(0.5, "rgba(255,255,255,0.45)");
@@ -795,6 +827,14 @@ export class RenderEngine {
     ctx.shadowColor = color;
     ctx.shadowBlur = blur;
     ctx.drawImage(tmp, rx0, ry0, rw, rh, rx0, ry0, rw, rh);
+    if (flash > 0.02) {
+      // a white-hot burst (accents, loud dynamics): the lit symbol once more, brightened, with a white halo
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = Math.min(1, alpha * flash * 0.55);
+      ctx.shadowColor = "rgba(255,255,255,0.9)";
+      ctx.shadowBlur = Math.max(1.5, 3 * k) * (1 + 2 * flash);
+      ctx.drawImage(tmp, rx0, ry0, rw, rh, rx0, ry0, rw, rh);
+    }
     ctx.restore();
   }
 
@@ -974,7 +1014,7 @@ export class RenderEngine {
    * @param openSink  (defaultName, ext) => Promise<sink|null>, see platform/output.js
    * @param audio     { buffer: AudioBuffer, offset, volume, extendToAudio } | null
    * @param cards     { intro: CardPart[], outro: CardPart[] } — CardPart = { card, duration, url?, audioBuffer? }
-   * @param fx        { fog, embers } levels 0…1 — atmosphere over the background
+   * @param fx        { fog, embers, sparks } levels 0…1 — atmosphere over the background
    */
   /**
    * Everything a frame needs (score raster, background, intro / outro screens, sections, audio mix), shared by
@@ -1045,7 +1085,7 @@ export class RenderEngine {
       tmp.width = 0;
     };
     try {
-      const markGroups = { notes: new Set(), beam: new Set(), expr: new Set() };
+      const markGroups = { notes: new Set(), beam: new Set(), curve: new Set(), expr: new Set() };
       const glowItems = pb.timedItems && pb.timedItems.length ? pb.timedItems : steps;
       for (const s of glowItems) {
         (s.elements || []).forEach((el, i) => {
@@ -1055,7 +1095,7 @@ export class RenderEngine {
       }
       raster = await ScoreRaster.create({
         svgEl,
-        markGroups: { notes: [...markGroups.notes], beam: [...markGroups.beam], expr: [...markGroups.expr] },
+        markGroups: { notes: [...markGroups.notes], beam: [...markGroups.beam], curve: [...markGroups.curve], expr: [...markGroups.expr] },
         svgW: layout.svgW, svgH: layout.svgH, scale: k, isDark, activeColor, withNotes: true
       });
       if (this._cancel) throw new RenderError("CANCELLED");
@@ -1103,7 +1143,7 @@ export class RenderEngine {
         infoLabels: this.appState.infoLabels || {},
         playheadW: Math.max(1, Math.round(2 * k)),
         sections: { intro, outro, introDuration: introDur, leadIn: leadDur, mainDuration, leadOut: leadDur },
-        fx: fx && (fx.fog > 0 || fx.embers > 0) ? fx : null,
+        fx: fx && fxAny(fx) ? fx : null,
         leadCache: null,
         leadOutCache: null
       };
@@ -1371,7 +1411,7 @@ export class RenderEngine {
     const isDark = this.appState.animTheme === "dark";
 
     if (format === "svg") {
-      const clone = svgEl.cloneNode(true);
+      const clone = withoutPreviewFx(svgEl.cloneNode(true));
       clone.setAttribute("width", String(layout.svgW));
       clone.setAttribute("height", String(layout.svgH));
       if (isDark) clone.style.filter = "invert(1) hue-rotate(180deg)";

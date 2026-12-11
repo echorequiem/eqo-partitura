@@ -1,16 +1,24 @@
 // timelineBuilder.js — walks the OSMD cursor and builds:
 //   steps : one per onset { x, beat, beats, fermataBeats } → scrolling and timing
 //   items : glow items { startBeat, endBeat, elements, rects (with layer), slot } → each note / rest / beam /
-//           slur / tie / expression lit for its OWN written duration
+//           slur / tie / expression lit for its OWN written duration (slurs and ties: highlight layer "curve")
 // CRITICAL: durations come from timestamp differences (not note lengths), so polyphony and rests never drift.
 // CRITICAL: OSMD draws stems/beams of beamed notes, ledger lines and expressions OUTSIDE the note group —
 //           they are collected separately (outsideParts, SPAN/POINT selectors). Class names are OSMD 2.3.1's.
 
+import { drawWordLines } from "./tempoWords.js";
+import { drawNoteSymbols, clearSymbols, relabelOctave22, marksFx, cutBarlines, SYM_CLASS } from "./symbols.js";
+import { dynamicLevel } from "./glowFx.js";
+
 const PAD = 1.5; // padding around highlight boxes (CSS px)
 
 // expression marks drawn on the staff line, independent of the notes (OSMD 2.3.1 class names)
-const SPAN_SELECTOR = ".vf-pedalmarking, .osmd-wedge, .vf-vibratobracket, .vf-textbracket"; // cover a range
+const SPAN_SELECTOR = ".vf-pedalmarking, .osmd-wedge, .vf-vibratobracket, .vf-textbracket, .vf-volta"; // cover a range
 const POINT_SELECTOR = ".osmd-dynamic"; // tek bir notaya aittir (p, f, sfz…)
+// text of the score that belongs to a spot (lit from there): tempo marks, words, metronome marks, rehearsal marks,
+// segno / coda / D.C. / Fine … (glowFx: tempo marks and words glint, the signposts of the form shine like a beacon)
+const TEXT_SELECTOR = "g.osmd-tempo, g.osmd-words, g.vf-stavetempo, g.vf-stavesection, g.vf-repetition, text.vf-repetition, g.echo-music-text";
+const TEXT_MIN_BEATS = 2; // a text glows at least this long (its shine needs the time)
 const SPAN_MARGIN = 6; // px, also catch the note just before
 const TRILL_LINE_REACH = 30; // px, wavy line → its trill note on the left
 
@@ -108,6 +116,30 @@ function rectOf(el, svgRect) {
   const r = el.getBoundingClientRect();
   if (!r.width && !r.height) return null;
   return { x: r.left - svgRect.left, y: r.top - svgRect.top, w: r.width, h: r.height };
+}
+
+/**
+ * Every onset of the score in written order: [{ beat, voiceEntries }] (quarter beats), or null when the sheet
+ * can't be read that way (the cursor is used then).
+ */
+function writtenEntries(osmd) {
+  try {
+    const out = [];
+    for (const m of (osmd.Sheet && osmd.Sheet.SourceMeasures) || []) {
+      const ts = m.AbsoluteTimestamp;
+      if (!ts || typeof ts.RealValue !== "number") return null;
+      for (const c of m.VerticalSourceStaffEntryContainers || []) {
+        if (!c || !c.Timestamp || typeof c.Timestamp.RealValue !== "number") continue;
+        const voiceEntries = [];
+        for (const se of c.StaffEntries || []) if (se) for (const ve of se.VoiceEntries || []) voiceEntries.push(ve);
+        if (voiceEntries.length) out.push({ beat: (ts.RealValue + c.Timestamp.RealValue) * 4, voiceEntries });
+      }
+    }
+    out.sort((a, b) => a.beat - b.beat);
+    return out.length ? out : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 function collectStep(osmd, voices, svgRect, ctx) {
@@ -289,6 +321,7 @@ class ItemCollector {
     this.staves = (osmd.Sheet && osmd.Sheet.Staves) || [];
     this.keys = []; // { beat, endBeat, midi, slot } — the keyboard view
     this.byPlace = new Map(); // "beat|staff|voice" → note info (slurs drawn by the timeline)
+    this.keyShifts = []; // { staff, startBeat, endBeat, semis }: notes laid out an octave off (symbols.js: 22ma)
   }
 
   /** MIDI number of a sounding note (null for rests / unpitched). */
@@ -305,8 +338,14 @@ class ItemCollector {
   }
 
   addKey(note, beat, len, slot) {
-    const midi = this.midiOf(note);
+    let midi = this.midiOf(note);
     if (midi === null) return;
+    if (this.keyShifts.length) {
+      const staff = this.staves.indexOf(note.ParentStaff);
+      for (const k of this.keyShifts) {
+        if (k.staff === staff && beat >= k.startBeat - 1e-6 && beat < k.endBeat - 1e-6) midi = Math.min(127, Math.max(0, midi + k.semis));
+      }
+    }
     // a tied note keeps the key down: it lengthens the key of the note it is tied from
     const tie = note.NoteTie;
     if (tie && tie.StartNote && tie.StartNote !== note) {
@@ -331,7 +370,7 @@ class ItemCollector {
     let len = note.Length && typeof note.Length.RealValue === "number" ? note.Length.RealValue * 4 : 0;
     if (!(len > 0)) len = MIN_GLOW_BEATS;
     const slot = this.slotOf(note);
-    const info = { beat, len, slot, x: null };
+    const info = { beat, len, slot, x: null, group: null, staff: this.staves.indexOf(note.ParentStaff) };
     this.noteInfo.set(note, info);
     let voiceId = 0;
     try { voiceId = note.ParentVoiceEntry.ParentVoice.VoiceId; } catch (_) { /* unknown */ }
@@ -342,6 +381,7 @@ class ItemCollector {
     for (const gNote of findGraphicalNotes(this.osmd, note, this.ctx)) {
       const group = gNote && typeof gNote.getSVGGElement === "function" ? gNote.getSVGGElement() : null;
       if (!group) continue;
+      if (!info.group) info.group = group;
       // the note heads (a slur that OSMD draws wrongly is drawn again between them: fixSlur)
       if (!info.heads) {
         const heads = [...group.querySelectorAll(".vf-notehead")].map((h) => rectOf(h, this.svgRect)).filter(Boolean);
@@ -379,7 +419,7 @@ class ItemCollector {
         if (!(existing.noteCount >= 0)) existing.noteCount = 0;
         existing.noteCount += heads;
       } else {
-        const item = { startBeat: beat, endBeat: beat + len, elements: [], rects: [], slot, noteCount: heads };
+        const item = { startBeat: beat, endBeat: beat + len, elements: [], rects: [], slot, noteCount: heads, group, info };
         if (hasTrill(note)) item.fx = "trill";
         this._addEl(item, group, "notes");
         for (const part of outsideParts(gNote)) {
@@ -410,6 +450,68 @@ class ItemCollector {
         if (els.length) this.pendingTies.push({ tie, els, slot });
       }
     }
+  }
+
+  /** The drawn note at a spot of the XML (beat, staff, voice), or the first one at that beat and staff. */
+  placeOf(at) {
+    const b = Math.round(at.beat * 1e4) / 1e4;
+    return this.byPlace.get(`${b}|${at.staff}|${at.voice}`) ||
+      [...this.byPlace.entries()].find(([k]) => k.startsWith(`${b}|${at.staff}|`))?.[1] || null;
+  }
+
+  /**
+   * A note's marks glow their own way (glowFx), so they become items of their own: articulations, ornaments and
+   * fingerings above / below the note, the fermata (a swell over the hold) and the arpeggio line (it climbs).
+   * The note keeps its heads, stem, accidentals and dots. Run after drawNoteSymbols (its glyphs are marks too).
+   * @param kindsOf note info → Set of mark kinds written on it (symbols.prepareSymbols)
+   */
+  splitMarks(kindsOf) {
+    const k = this.conv ? this.conv.k : 1;
+    const added = [];
+    for (const item of this.items) {
+      const group = item.group;
+      const info = item.info;
+      delete item.group;
+      delete item.info;
+      if (!group || !info || !info.heads || item.elements[0] !== group) continue;
+      const kinds = kindsOf(info) || new Set();
+      const heads = info.heads;
+      const noteEls = [], marks = [], ferm = [], arp = [];
+      for (const child of group.children) {
+        if (!child.classList.contains("vf-modifiers")) { noteEls.push(child); continue; }
+        for (const m of child.children) {
+          if (m.getAttribute("display") === "none") continue;
+          const r = rectOf(m, this.svgRect);
+          if (!r) continue;
+          const outside = r.y + r.h <= heads.top + 1 || r.y >= heads.top + (heads.bottom - heads.top) - 1;
+          const sym = m.classList.contains(SYM_CLASS);
+          if (m.classList.contains("echo-fermata") || (kinds.has("fermata") && !m.getAttribute("class") && outside && r.w * k > 16)) ferm.push(m);
+          else if (kinds.has("arpeggio") && r.x + r.w <= heads.x + 1 && r.h >= (heads.bottom - heads.top) * 0.8) arp.push(m);
+          else if (outside || sym || m.classList.contains("vf-ornament")) marks.push(m);
+          else noteEls.push(m);
+        }
+      }
+      if (!marks.length && !ferm.length && !arp.length) continue; // nothing of its own: the group stays whole
+      const rest = item.elements.slice(1);
+      const restRects = item.rects.slice(1);
+      item.elements = [];
+      item.rects = [];
+      for (const el of noteEls) this._addEl(item, el, "notes");
+      item.elements.push(...rest);
+      item.rects.push(...restRects);
+      const make = (els, fx, extra) => {
+        const it = { startBeat: item.startBeat, endBeat: item.endBeat, elements: [], rects: [], slot: item.slot };
+        if (fx) it.fx = fx;
+        Object.assign(it, extra || {});
+        for (const el of els) this._addEl(it, el, "expr");
+        if (it.elements.length) added.push(it);
+      };
+      const fx = kinds.has("trill") ? "trill" : marksFx(new Set([...kinds].filter((x) => x !== "fermata" && x !== "arpeggio")));
+      make(marks, fx, fx === "wiggle" ? { pulses: kinds.has("ornament") ? 3 : 2 } : null);
+      make(ferm, "breath");
+      make(arp, "arpeggio");
+    }
+    this.items.push(...added);
   }
 
   _addEl(item, el, layer) {
@@ -545,7 +647,7 @@ class ItemCollector {
       el.setAttribute("fill", "#000000");
       el.setAttribute("stroke", "none");
       svg.appendChild(el);
-      this._spanItem([el], a.beat, b.beat + b.len, a.slot, "expr", "flow");
+      this._spanItem([el], a.beat, b.beat + b.len, a.slot, "curve", "flow");
     }
   }
 
@@ -587,11 +689,11 @@ class ItemCollector {
     for (const { slur, els, slot } of this.pendingSlurs) {
       this._fixSlur(els, this.noteInfo.get(slur.StartNote), this.noteInfo.get(slur.EndNote));
       const [s, e] = range([slur.StartNote, slur.EndNote].filter(Boolean));
-      this._spanItem(els, s, e, slot, "expr", "flow");
+      this._spanItem(els, s, e, slot, "curve", "flow");
     }
     for (const { tie, els, slot } of this.pendingTies) {
       const [s, e] = range(tie.Notes || [tie.StartNote]);
-      this._spanItem(els, s, e, slot, "expr", "flow");
+      this._spanItem(els, s, e, slot, "curve", "flow");
     }
   }
 
@@ -620,8 +722,11 @@ class ItemCollector {
       const x1 = r.x + r.w;
       const covered = steps.filter((s) => s.x >= x0 && s.x <= x1);
       if (!covered.length) return;
-      const fx = isTrillLine ? "trill" : undefined;
+      // the trill's wavy line shimmers; hairpins, pedals, 8va lines and voltas are swept by the light
+      const fx = isTrillLine ? "trill" : "sweep";
+      const n0 = this.items.length;
       this._spanItem([el], covered[0].beat, stepEnd(covered[covered.length - 1]), slotForY(r.y + r.h / 2), "expr", fx);
+      if (this.items.length > n0 && el.classList.contains("vf-pedalmarking")) this.items[n0].wave = { amp: 0 }; // a pedal holds evenly
     });
 
     svg.querySelectorAll(POINT_SELECTOR).forEach((el) => {
@@ -633,12 +738,85 @@ class ItemCollector {
         const d = Math.abs(s._left - r.x);
         if (d < bestD) { bestD = d; best = s; }
       }
-      if (best && bestD < 40) this._spanItem([el], best.beat, stepEnd(best), slotForY(r.y + r.h / 2), "expr");
+      if (!best || bestD >= 40) return;
+      const n0 = this.items.length;
+      this._spanItem([el], best.beat, stepEnd(best), slotForY(r.y + r.h / 2), "expr", "impact");
+      if (this.items.length > n0) this.items[n0].level = dynamicLevel(el.textContent);
+    });
+
+    // repeat barlines (and other drawn barlines with dots / thick lines): they flash on the last note before them,
+    // each time the music gets there (repeats played: before it goes back)
+    svg.querySelectorAll("g.vf-stavebarline").forEach((el) => {
+      const r = rectOf(el, this.svgRect);
+      if (!r) return;
+      let best = null;
+      for (const s of steps) if (s.x < r.x) best = s; else break;
+      if (best) this._spanItem([el], best.beat, stepEnd(best), slotForY(r.y + r.h / 2), "expr", "punch");
+    });
+
+    // texts at a spot: from the note under their left edge, at least TEXT_MIN_BEATS long
+    const seen = new Set();
+    // the pieces of one tempo mark ("Più lento" + "(♩ = 60)", joined by joinTempoMarks) light up together, from the
+    // note under the first piece — the metronome part stood further right and lit later
+    const markOf = (el) => el.getAttribute("data-echo-mark") || (el.querySelector("[data-echo-mark]") || { getAttribute: () => null }).getAttribute("data-echo-mark");
+    const marks = new Map();
+    svg.querySelectorAll(TEXT_SELECTOR).forEach((el) => {
+      if (el.parentNode && el.parentNode.closest && el.parentNode.closest(TEXT_SELECTOR)) return;
+      const m = markOf(el);
+      if (m === null) return;
+      if (!marks.has(m)) marks.set(m, []);
+      marks.get(m).push(el);
+    });
+    // a tempo mark stays lit for two bars: from its note to the start of the bar after next (or the score's end)
+    const mb = steps.measures || [];
+    const lastBeat = steps.length ? steps[steps.length - 1].beat + (steps[steps.length - 1].beats || 0) : 0;
+    const twoBarsFrom = (beat) => {
+      let i = -1;
+      for (let j = 0; j < mb.length; j++) if (mb[j] <= beat + 1e-6) i = j; else break;
+      if (i < 0) return beat;
+      return i + 2 < mb.length ? mb[i + 2] : Math.max(lastBeat, beat);
+    };
+    for (const els of marks.values()) {
+      const rs = els.map((el) => rectOf(el, this.svgRect));
+      if (rs.some((r) => !r)) continue;
+      els.forEach((el) => seen.add(el));
+      const x0 = Math.min(...rs.map((r) => r.x));
+      const yMid = rs[0].y + rs[0].h / 2;
+      let best = null;
+      for (const s of steps) if (s.x <= x0 + 12) best = s; else break;
+      best = best || steps[0];
+      this._spanItem(els, best.beat, Math.max(stepEnd(best), best.beat + TEXT_MIN_BEATS, twoBarsFrom(best.beat)), slotForY(yMid), "expr", "glint");
+    }
+    svg.querySelectorAll(TEXT_SELECTOR).forEach((el) => {
+      if (seen.has(el) || (el.parentNode && el.parentNode.closest && el.parentNode.closest(TEXT_SELECTOR))) return;
+      seen.add(el);
+      const r = rectOf(el, this.svgRect);
+      if (!r) return;
+      let best = null;
+      for (const s of steps) if (s.x <= r.x + 12) best = s; else break;
+      best = best || steps[0];
+      const signpost = el.matches("g.vf-stavesection, g.vf-repetition, text.vf-repetition, .echo-signpost") || !!el.querySelector(".echo-signpost");
+      this._spanItem([el], best.beat, Math.max(stepEnd(best), best.beat + TEXT_MIN_BEATS), slotForY(r.y + r.h / 2), "expr", signpost ? "beacon" : "glint");
+    });
+
+    // lines after words (drawWordLines): swept from their first note to their last; a rit. line ripples ever
+    // slower, an accel. line ever quicker
+    svg.querySelectorAll(".echo-word-line").forEach((el) => {
+      const r = rectOf(el, this.svgRect);
+      const a = Number(el.getAttribute("data-start-beat"));
+      const b = Number(el.getAttribute("data-end-beat"));
+      if (!r || !Number.isFinite(a) || !Number.isFinite(b)) return;
+      const n0 = this.items.length;
+      this._spanItem([el], a, b, slotForY(r.y + r.h / 2), "expr", "sweep");
+      const f = Number(el.getAttribute("data-factor"));
+      if (this.items.length > n0 && Number.isFinite(f) && f !== 1) {
+        this.items[n0].wave = f < 1 ? { mode: "rit", speed: 70, k: 1.2, len: 44, amp: 0.3 } : { mode: "accel", speed: 40, k: 0.9, len: 22, amp: 0.3 };
+      }
     });
   }
 }
 
-export function buildTimeline(osmd, containerEl, { crossSlurs = null } = {}) {
+export function buildTimeline(osmd, containerEl, { crossSlurs = null, symbols = null, tempoWords = null } = {}) {
   const steps = [];
   steps.items = [];
   if (!osmd || !osmd.GraphicSheet || !osmd.cursor) return steps;
@@ -648,6 +826,7 @@ export function buildTimeline(osmd, containerEl, { crossSlurs = null } = {}) {
   const svgRect = svg.getBoundingClientRect();
   if (!svgRect.width) return steps; // CRITICAL: hidden page = no measurements
   clearBeamCopies(svg);
+  clearSymbols(svg); // symbols.js: drawn again below
   for (const old of svg.querySelectorAll(".echo-slur")) old.remove(); // drawn again below
 
   const cursor = osmd.cursor;
@@ -658,29 +837,40 @@ export function buildTimeline(osmd, containerEl, { crossSlurs = null } = {}) {
   const raw = [];
   const ctx = { map: null }; // fallback graphical-note map (built once if needed)
   const collector = new ItemCollector(osmd, svgRect, ctx);
+  if (symbols && symbols.keyShifts) collector.keyShifts = symbols.keyShifts;
+  {
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    collector.conv = { k: vb && vb.width > 0 ? vb.width / svgRect.width : 1, ox: vb ? vb.x : 0, oy: vb ? vb.y : 0 };
+  }
   let lastBeat = -Infinity;
   let guard = 0;
 
-  while (!it.EndReached && guard++ < 500000) {
-    const beat = readBeat(it);
+  const visit = (beat, voiceEntries) => {
     // repeats rewind the timestamp: the strip is taken once, as written
-    const isRepeatPass = beat !== null && beat <= lastBeat + 1e-9;
-
-    if (!isRepeatPass) {
-      if (beat !== null) {
-        for (const ve of it.CurrentVoiceEntries || []) {
-          for (const note of ve.Notes || []) collector.addNote(note, beat); // notes AND rests
-        }
+    if (beat !== null && beat <= lastBeat + 1e-9) return;
+    if (beat !== null) {
+      for (const ve of voiceEntries || []) {
+        for (const note of ve.Notes || []) collector.addNote(note, beat); // notes AND rests
       }
-      const info = collectStep(osmd, it.CurrentVoiceEntries, svgRect, ctx);
-      if (info && info.restOnly) {
-        if (raw.length) raw[raw.length - 1].restFermataBeats += info.restFermataBeats;
-      } else if (info) {
-        raw.push({ ...info, beat, restFermataBeats: 0 });
-      }
-      if (beat !== null) lastBeat = beat;
     }
-    it.moveToNext();
+    const info = collectStep(osmd, voiceEntries, svgRect, ctx);
+    if (info && info.restOnly) {
+      if (raw.length) raw[raw.length - 1].restFermataBeats += info.restFermataBeats;
+    } else if (info) {
+      raw.push({ ...info, beat, restFermataBeats: 0 });
+    }
+    if (beat !== null) lastBeat = beat;
+  };
+  // CRITICAL: the score is read as written, measure by measure. The cursor plays the form (repeats, D.C. al
+  // Fine …): after a D.C. al Fine it stops at Fine and the bars written after the jump never got a step.
+  const written = writtenEntries(osmd);
+  if (written) {
+    for (const e of written) visit(e.beat, e.voiceEntries);
+  } else {
+    while (!it.EndReached && guard++ < 500000) {
+      visit(readBeat(it), it.CurrentVoiceEntries);
+      it.moveToNext();
+    }
   }
 
   resetCursor(cursor);
@@ -715,18 +905,8 @@ export function buildTimeline(osmd, containerEl, { crossSlurs = null } = {}) {
   attachExpressions(svg, svgRect, steps);
   extendBeams(steps);
 
-  if (hasBeats) {
-    collector.resolveSpans();
-    collector.drawCrossSlurs(svg, crossSlurs);
-    collector.resolveExpressions(svg, steps);
-    steps.items = collector.items.sort((a, b) => a.startBeat - b.startBeat);
-    steps.keys = collector.keys.sort((a, b) => a.beat - b.beat);
-  } else {
-    // no timestamps (very unusual): fall back to "lit until the next note" per step
-    steps.items = steps.map((s) => ({ startBeat: s.beat, endBeat: s.beat + s.beats, elements: s.elements, rects: s.rects, slot: 0 }));
-  }
-  steps.hasSecondStaff = steps.items.some((i) => i.slot === 1);
-  // where each measure starts (beats), for the per-measure speed of the live info
+  // where each measure starts (beats), for the per-measure speed of the live info and
+  // how long a tempo mark glows (two bars)
   const mBeats = [];
   const mNums = [];
   for (const m of (osmd.Sheet && osmd.Sheet.SourceMeasures) || []) {
@@ -739,6 +919,40 @@ export function buildTimeline(osmd, containerEl, { crossSlurs = null } = {}) {
   }
   steps.measures = mBeats;
   steps.measureNumbers = mNums; // the bar numbers as printed (a pickup bar is 0)
+
+  if (hasBeats) {
+    // the marks OSMD leaves out, at their notes; then each note's marks become items of their own
+    const marks = (symbols && symbols.marks) || [];
+    try {
+      drawNoteSymbols(svg, marks, (m) => collector.placeOf(m), collector.conv);
+      if (symbols && symbols.octave22 && symbols.octave22.length) {
+        const xOf = (beat) => { const st = steps.find((q) => q.beat >= beat - 1e-6); return st ? st.x : steps[steps.length - 1].x; };
+        relabelOctave22(svg, symbols.octave22.map((o) => ({ x0: xOf(o.startBeat), x1: xOf(o.endBeat), y: null })));
+      }
+    } catch (err) { console.warn("[symbols]", err && err.message); }
+    const kinds = new Map();
+    for (const m of marks) {
+      const info = collector.placeOf(m);
+      if (!info) continue;
+      if (!kinds.has(info)) kinds.set(info, new Set());
+      kinds.get(info).add(m.kind);
+    }
+    // chord notes and voices sharing a drawn group share its marks
+    const byGroup = new Map();
+    for (const [info, set] of kinds) if (info.group) byGroup.set(info.group, new Set([...(byGroup.get(info.group) || []), ...set]));
+    collector.splitMarks((info) => (info.group && byGroup.get(info.group)) || kinds.get(info));
+    try { drawWordLines(containerEl, steps, tempoWords); } catch (err) { console.warn("[word lines]", err && err.message); } // "rall. - - -", "rit. ——"
+    try { cutBarlines(svg); } catch (err) { console.warn("[barlines]", err && err.message); } // text between the staves stays readable
+    collector.resolveSpans();
+    collector.drawCrossSlurs(svg, crossSlurs);
+    collector.resolveExpressions(svg, steps);
+    steps.items = collector.items.sort((a, b) => a.startBeat - b.startBeat);
+    steps.keys = collector.keys.sort((a, b) => a.beat - b.beat);
+  } else {
+    // no timestamps (very unusual): fall back to "lit until the next note" per step
+    steps.items = steps.map((s) => ({ startBeat: s.beat, endBeat: s.beat + s.beats, elements: s.elements, rects: s.rects, slot: 0 }));
+  }
+  steps.hasSecondStaff = steps.items.some((i) => i.slot === 1);
   for (const s of steps) { delete s._left; delete s._right; }
   return steps;
 }

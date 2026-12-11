@@ -1,11 +1,12 @@
 import "./styles/fonts.js";
 import "./styles/diapason.css"; // shared Echo design language (Echo Masterworks), used unchanged
 import "./styles/style.css";
+import "./styles/studio.css"; // 1.1.2: the draft's design language over the step layout
 import { buildTimeline } from "./core/timelineBuilder.js";
-import { drawWordLines } from "./core/tempoWords.js";
+import { unrollTimeline, unrollTempoWords } from "./core/form.js";
 import { PlaybackEngine, DEFAULT_FERMATA_STRETCH } from "./core/playbackEngine.js";
 import { InlineColorPicker, normalizeHex } from "./ui/colorPicker.js";
-import { AmbientFxOverlay, drawAmbientFx, DEFAULT_FX_INTENSITY } from "./core/ambientFx.js";
+import { AmbientFxOverlay, drawAmbientFx, DEFAULT_FX_INTENSITY, DEFAULT_SPARKS } from "./core/ambientFx.js";
 import {
   drawCard, defaultCard, cardDuration, listDuration, cardSettings, ensureCardFonts, cardPhaseAt, isSequential,
   CARD_TEMPLATES, TEXT_ORDERS
@@ -25,6 +26,7 @@ import { createRenderSpinner } from "./ui/renderSpinner.js";
 import { analyzeRecording } from "./core/recordingSync.js";
 import { openSyncReport, reportHasDrift, formatSeconds as formatSyncSeconds } from "./ui/syncReport.js";
 import { checkForUpdates } from "./ui/updateCheck.js";
+import { enableTypedValues } from "./ui/typedValues.js";
 
 // =================================================================================================
 // 1) DOM references (a missing id throws immediately)
@@ -180,7 +182,6 @@ const renderPct = $("render-pct");
 const renderSpinner = createRenderSpinner({ canvas: $("render-loader"), area: renderActionArea, pctEl: renderPct });
 const renderEta = $("render-eta");
 const successDesc = $("success-desc");
-const restartBtn = $("restart-btn");
 
 // =================================================================================================
 // 2) State and engines
@@ -201,16 +202,17 @@ const appState = {
   dualColor: false,
   colorTarget: "a",
   savedColors: [], // user's saved colours (all projects, this computer)
-  fx: { fogOn: false, fog: DEFAULT_FX_INTENSITY, embersOn: false, embers: DEFAULT_FX_INTENSITY },
+  fx: { fogOn: false, fog: DEFAULT_FX_INTENSITY, embersOn: false, embers: DEFAULT_FX_INTENSITY, sparksOn: false, sparks: DEFAULT_SPARKS },
   cards: { intro: [], outro: [] }, // intro / outro: ordered lists of screens (video and/or text)
   cardEditing: { list: "intro", index: -1 },
   scoreMeta: { title: "", composer: "" }, // from the MusicXML, prefills text screens
   fermataStretch: DEFAULT_FERMATA_STRETCH,
   format: "mp4",
   isScoreLoaded: false,
-  showPlayhead: true,
+  showPlayhead: false, // 1.1.2: the cursor line is off until switched on
   keyboard: false, // piano keyboard along the bottom of the video (core/keyboardOverlay.js)
   fingerings: true, // fingerings written in the score (switch on page 3 · View)
+  playRepeats: true, // repeats, voltas, D.C. / D.S. played (core/form.js); off: every bar once, as written
   info: { ...DEFAULT_INFO }, // live tempo / notes played in a corner of the video (core/infoOverlay.js)
   leadIn: true, // video only: notes settle in before the music (LEAD_IN_SECONDS) and are wiped away after it
   tempoDiamonds: [], // { id, xPx, ratio, bpm }; ratio = xPx / svg width (zoom-independent)
@@ -498,7 +500,7 @@ function refreshDynamicTexts() {
   refreshAudioState();
   playBtn.textContent = engine.isPlaying ? tr("pause") : tr("play");
   updateFinalUi();
-  lblDiamondCount.textContent = tr("diamondCount", { n: appState.tempoDiamonds.length });
+  lblDiamondCount.textContent = `◆ ${appState.tempoDiamonds.length}`;
   refreshSummary();
   refreshProjectsList();
   renderSavedColors();
@@ -522,7 +524,7 @@ function systemLanguage() {
     const tag = String(raw).toLowerCase();
     if (/^zh-(tw|hk|mo|hant)/.test(tag)) return "zh-TW";
     const base = tag.split("-")[0];
-    const code = base === "no" || base === "nn" ? "nb" : base === "iw" ? "he" : base === "in" ? "id" : base;
+    const code = base === "no" || base === "nn" ? "nb" : base === "iw" ? "he" : base === "in" ? "id" : base === "sh" || base === "bs" ? "hr" : base;
     if (has(code)) return code;
   }
   return null;
@@ -604,6 +606,8 @@ function goToPage(pageNumber) {
   }
   if (currentPage === 4 && pageNumber !== 4) disposeFinalPreview();
   currentPage = pageNumber;
+  document.body.dataset.page = String(pageNumber);
+  if (pageNumber === 3) stTimelineSoon();
   Object.values(pages).forEach((p) => p.classList.remove("active"));
   Object.values(stepIndicators).forEach((s) => s.classList.remove("active"));
   const back = pageNumber < currentPageBefore;
@@ -680,6 +684,7 @@ function refreshRangeFills() {
   document.querySelectorAll("input.d-range").forEach(setRangeFill);
 }
 document.addEventListener("input", (e) => { if (e.target.matches && e.target.matches("input.d-range")) setRangeFill(e.target); });
+enableTypedValues(); // a click on a slider's value: type it (ui/typedValues.js)
 
 // ---- Interface sounds (Echo: soft water-drop clicks, made in the browser; can be switched off) ----
 const uiSoundToggle = $("ui-sound-toggle");
@@ -687,8 +692,14 @@ uiSoundToggle.checked = Sfx.enabled;
 uiSoundToggle.addEventListener("change", () => Sfx.setEnabled(uiSoundToggle.checked));
 document.addEventListener("click", (e) => {
   const el = e.target.closest && e.target.closest("button, .d-btn, .pill, .pill-mini, .format-pill, .toggle-row, .step-indicator, .project-pill-item, .card-list li, input[type=checkbox]");
-  if (el && !el.disabled && !el.classList.contains("locked")) Sfx.drop(0, !el.classList.contains("is-primary"));
+  if (!el || el.disabled || el.classList.contains("locked")) return;
+  // a click on a label also clicks its input (format pills, toggles): one sound for the two
+  const now = performance.now();
+  if (now - uiClickAt < 80) return;
+  uiClickAt = now;
+  Sfx.drop(0, !el.classList.contains("is-primary"));
 }, true);
+var uiClickAt = -1e9;
 
 // ---- Drag & drop ----
 function setupDropZone(wrapEl, onFile) {
@@ -1322,7 +1333,8 @@ function refreshSyncUi() {
   syncStateEl.hidden = !appState.sync;
   syncUndoBtn.hidden = !appState.sync;
   syncCheckBtn.disabled = syncChecking;
-  if (!syncChecking) syncCheckBtn.textContent = tr("syncCheck");
+  // 1.1.2: an icon button — its name in the tooltip, the progress in the chip beside it
+  if (!syncChecking) { syncCheckBtn.title = tr("syncCheck"); $("st-sync-p").textContent = ""; }
 }
 
 function clearSync() {
@@ -1339,11 +1351,11 @@ async function runSyncCheck({ manual }) {
   if (syncCache && syncCache.key === key) return syncCache.report;
   syncChecking = true;
   refreshSyncUi();
-  syncCheckBtn.textContent = tr("syncChecking", { p: "0" });
+  $("st-sync-p").textContent = tr("syncChecking", { p: "0" });
   let report = null;
   try {
     report = await analyzeRecording(appState.audio.buffer, engine, appState.audio.offset, (p) => {
-      syncCheckBtn.textContent = tr("syncChecking", { p: String(Math.round(p * 100)) });
+      $("st-sync-p").textContent = tr("syncChecking", { p: String(Math.round(p * 100)) });
     });
     if (key === syncKey()) syncCache = { key, report };
   } catch (err) {
@@ -1466,18 +1478,20 @@ audioPreviewBtn.addEventListener("click", () => {
 });
 
 // =================================================================================================
-// 7c) Page 2 — atmosphere (haze, embers)
+// 7c) Page 2 — atmosphere (haze, glitter — "embers" in the code —, sparks)
 // =================================================================================================
 const fxOverlays = [new AmbientFxOverlay($("fx-canvas-stage")), new AmbientFxOverlay($("fx-canvas-preview"))];
 const fxUi = {
   fog: { btn: $("fog-toggle-btn"), row: $("fog-row"), range: $("fog-range"), val: $("fog-val") },
-  embers: { btn: $("embers-toggle-btn"), row: $("embers-row"), range: $("embers-range"), val: $("embers-val") }
+  embers: { btn: $("embers-toggle-btn"), row: $("embers-row"), range: $("embers-range"), val: $("embers-val") },
+  sparks: { btn: $("sparks-toggle-btn"), row: $("sparks-row"), range: $("sparks-range"), val: $("sparks-val") }
 };
 
-/** Effective levels for drawing: { fog, embers } with 0 = off. */
+/** Effective levels for drawing: { fog, embers, sparks } with 0 = off. */
 const fxLevelsNow = () => ({
   fog: appState.fx.fogOn ? appState.fx.fog : 0,
-  embers: appState.fx.embersOn ? appState.fx.embers : 0
+  embers: appState.fx.embersOn ? appState.fx.embers : 0,
+  sparks: appState.fx.sparksOn ? appState.fx.sparks : 0
 });
 
 function applyFx() {
@@ -1876,8 +1890,11 @@ function syncDiamondPositions() {
 function rebuildTimeline() {
   if (!scoreManager) return; // no score yet
   measureLayout(); // while the page is visible
-  const steps = buildTimeline(scoreManager.osmd, osmdContainer, { crossSlurs: scoreManager.crossSlurs });
-  drawWordLines(osmdContainer, steps, scoreManager.tempoWords); // "rall. - - - -" lines
+  // (also draws the symbols OSMD leaves out and the "rall. - - - -" lines)
+  const written = buildTimeline(scoreManager.osmd, osmdContainer, { crossSlurs: scoreManager.crossSlurs, symbols: scoreManager.symbols, tempoWords: scoreManager.tempoWords });
+  // repeats played: the same strip, the bars in the order they are played (the camera glides back at a repeat)
+  const steps = repeatsPlayed() ? unrollTimeline(written, scoreManager.form) : written;
+  repeatsRow.hidden = !(scoreManager.form);
   syncDiamondPositions();
   engine.setBpm(bpmInput.value);
   engine.setDiamonds(appState.tempoDiamonds);
@@ -1899,7 +1916,7 @@ function applyScoreTempo() {
   if (svgW) {
     info.changes.forEach((ch, i) => {
       if (ch.beat <= 0) return;
-      const step = steps.find((s) => s.beat >= ch.beat - 1e-6);
+      const step = steps.find((s) => (s.wbeat ?? s.beat) >= ch.beat - 1e-6); // written beats
       if (!step) return;
       const xPx = Math.max(0, step.x - 1); // this step and later use the new tempo
       diamonds.push({ id: Date.now() + i, xPx, ratio: xPx / svgW, bpm: round2(ch.bpm) });
@@ -1918,7 +1935,7 @@ async function ensureScoreLoaded() {
     await (await getScoreManager()).loadFromFile(appState.musicFile, Number(zoomRange.value), { fingerings: appState.fingerings });
     await nextFrame();
     rebuildTimeline();
-    engine.setTempoWords(scoreManager.tempoWords); // rit. / rall. / accel. / a tempo written in the score
+    engine.setTempoWords(playedTempoWords()); // rit. / rall. / accel. / a tempo written in the score
     if (!engine.timedSteps.length) throw new Error(tr("renderNoNotes"));
     if (appState.applyScoreTempo) {
       appState.applyScoreTempo = false;
@@ -2175,12 +2192,39 @@ function setFingerings(on) {
 }
 fingeringToggle.addEventListener("change", (e) => setFingerings(e.target.checked));
 
+// ---- Repeats (on / off): the bars in played order — repeats, voltas, D.C. / D.S. (core/form.js) ----
+const repeatsToggle = $("repeats-toggle");
+const repeatsRow = $("repeats-row");
+function repeatsPlayed() {
+  return !!(appState.playRepeats && scoreManager && scoreManager.form);
+}
+/** rit. / accel. / a tempo / fermatas at the beats they are played at. */
+function playedTempoWords() {
+  const tw = scoreManager ? scoreManager.tempoWords : null;
+  return repeatsPlayed() ? unrollTempoWords(tw, scoreManager.form) : tw;
+}
+function setPlayRepeats(on) {
+  on = !!on;
+  const changed = appState.playRepeats !== on;
+  appState.playRepeats = on;
+  repeatsToggle.checked = on;
+  if (!changed || !scoreManager || !appState.isScoreLoaded) return;
+  // a recording's sync points are beats of the old order: they no longer fit
+  clearSync();
+  const t = engine.getTime();
+  rebuildTimeline();
+  engine.setTempoWords(playedTempoWords());
+  engine.seek(Math.min(t, engine.totalDuration), { silent: true });
+  drawTempoCurve();
+}
+repeatsToggle.addEventListener("change", (e) => setPlayRepeats(e.target.checked));
+
 // ---- Page 3 settings: one category at a time (remembered) ----
 const P3_TAB_KEY = "eqo.settingsTab";
 const p3Tabs = $$("#page-3 .p3-tab");
 const p3Panes = $$("#page-3 .p3-pane");
 function showSettingsTab(name) {
-  if (!p3Tabs.some((t) => t.dataset.tab === name)) name = "tempo";
+  if (!p3Tabs.some((t) => t.dataset.tab === name)) name = "timing";
   p3Tabs.forEach((t) => {
     const on = t.dataset.tab === name;
     t.classList.toggle("active", on);
@@ -2191,7 +2235,7 @@ function showSettingsTab(name) {
   requestAnimationFrame(refitViewports);
 }
 p3Tabs.forEach((t) => t.addEventListener("click", () => showSettingsTab(t.dataset.tab)));
-try { showSettingsTab(localStorage.getItem(P3_TAB_KEY) || "tempo"); } catch (_) { showSettingsTab("tempo"); }
+try { showSettingsTab(localStorage.getItem(P3_TAB_KEY) || "timing"); } catch (_) { showSettingsTab("timing"); }
 
 function setAnimTheme(theme) {
   appState.animTheme = theme;
@@ -2339,7 +2383,7 @@ modalDeleteBtn.addEventListener("click", () => {
 
 function renderAllDiamonds() {
   scoreDiamondsLayer.innerHTML = "";
-  lblDiamondCount.textContent = tr("diamondCount", { n: appState.tempoDiamonds.length });
+  lblDiamondCount.textContent = `◆ ${appState.tempoDiamonds.length}`;
 
   let labelRight = -Infinity;
   appState.tempoDiamonds.sort((a, b) => a.xPx - b.xPx).forEach((d) => {
@@ -2376,6 +2420,7 @@ const diamondRatio = (d) => {
   return svgW ? clamp(d.xPx / svgW, 0, 1) : 0;
 };
 function drawTempoCurve() {
+  stTimelineSoon(); // the timeline (markers, diamonds) follows every tempo change
   const w = diamondTrack.clientWidth;
   const h = diamondTrack.clientHeight;
   if (!w || !h) return;
@@ -2498,7 +2543,7 @@ function refreshTempoListTimes() {
     const st = tempoRowStep(r.d);
     if (!r.d) r.place.textContent = tr("tlStart");
     else {
-      const n = st ? measureAtBeat(table, st.beat) : null;
+      const n = st ? measureAtBeat(table, st.wbeat ?? st.beat) : null;
       r.place.textContent = n === null ? "—" : tr("tlMeasure", { n });
     }
     r.time.textContent = st ? formatClock(st.startTime) : "";
@@ -2802,7 +2847,6 @@ function setRenderUi(running) {
   renderPauseBtn.textContent = tr("pauseRender");
   if (running) renderOpenBtn.style.display = "none";
   backToPage4Btn.disabled = running;
-  restartBtn.disabled = running;
   saveProjectBtn3.disabled = running;
 }
 
@@ -2974,26 +3018,84 @@ function updateFinalUi() {
   const p = finalPlayer;
   finalPlayBtn.disabled = !p;
   finalSeek.disabled = !p;
-  finalPlayBtn.textContent = p && p.playing ? tr("pause") : tr("play");
-  const t = p ? p.time : 0;
+  const playing = !!(p && p.playing);
+  finalPlayBtn.classList.toggle("is-playing", playing);
+  finalPlayBtn.title = tr(playing ? "pause" : "play");
+  finalPlayBtn.setAttribute("aria-label", finalPlayBtn.title);
   const d = p ? p.duration : 0;
+  const t = finalSeeking && d > 0 ? (Number(finalSeek.value) / 1000) * d : p ? p.time : 0;
   finalTime.textContent = `${formatSeconds(t)} / ${formatSeconds(d)}`;
   if (p && !finalSeeking) finalSeek.value = String(d > 0 ? Math.round((t / d) * 1000) : 0);
-  setRangeFill(finalSeek);
+  fpPaintProgress(t);
 }
+
+/** Each part of the scrub track fills as far as the video has gone (played: bright, still to come: dim). */
+function fpPaintProgress(t) {
+  for (const el of finalSections.children) {
+    const a = Number(el.dataset.a);
+    const b = Number(el.dataset.b);
+    const f = b > a ? Math.min(1, Math.max(0, (t - a) / (b - a))) : t >= b ? 1 : 0;
+    el.style.setProperty("--f", `${(f * 100).toFixed(2)}%`);
+  }
+}
+
+/** A part too narrow for its name shows only its sign (the name stays in the tooltip). */
+function fpFitLabels() {
+  for (const el of finalSections.children) {
+    const em = el.querySelector("em");
+    if (!em) continue;
+    el.classList.remove("tight");
+    if (em.scrollWidth > el.clientWidth - 4) el.classList.add("tight");
+  }
+}
+new ResizeObserver(() => fpFitLabels()).observe(finalSections);
+
+// hovering the track shows the time under the pointer
+$("fp-scrub").addEventListener("pointermove", (e) => {
+  const tip = $("fp-tip");
+  if (!finalPlayer) { tip.hidden = true; return; }
+  const r = e.currentTarget.getBoundingClientRect();
+  const k = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const x = document.documentElement.dir === "rtl" ? 1 - k : k;
+  tip.textContent = formatSeconds(x * finalPlayer.duration);
+  tip.style.left = `${(e.clientX - r.left).toFixed(1)}px`;
+  tip.hidden = false;
+});
+$("fp-scrub").addEventListener("pointerleave", () => { $("fp-tip").hidden = true; });
 
 function renderSectionBar(parts) {
   finalSections.replaceChildren();
   const total = parts.reduce((s, x) => s + x.d, 0);
+  let at = 0;
   for (const x of parts) {
     if (!(x.d > 0)) continue;
     const el = document.createElement("span");
     el.className = x.cls;
     el.style.flex = String(x.d / total);
-    el.textContent = x.label;
-    el.title = `${x.label} — ${x.d.toFixed(1)} s`;
+    el.dataset.a = String(at);
+    el.dataset.b = String(at + x.d);
+    at += x.d;
+    el.append(document.createElement("i")); // the track piece
+    if (x.label) {
+      const em = document.createElement("em");
+      if (x.icon) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "d-ico");
+        const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+        use.setAttribute("href", `#${x.icon}`);
+        svg.append(use);
+        em.append(svg);
+      }
+      const name = document.createElement("span");
+      name.textContent = x.label;
+      em.append(name);
+      el.append(em);
+      el.title = `${x.label} · ${formatSeconds(x.d)}`;
+    }
     finalSections.append(el);
   }
+  requestAnimationFrame(fpFitLabels);
+  fpPaintProgress(finalPlayer ? finalPlayer.time : 0);
 }
 
 function disposeFinalPreview() {
@@ -3031,11 +3133,11 @@ async function buildFinalPreview() {
       const outroD = listDuration(cards.outro.map((c) => c.card));
       const lead = appState.leadIn ? LEAD_IN_SECONDS : 0;
       renderSectionBar([
-        { d: introD, cls: "sec-card", label: tr("cardIntro") },
+        { d: introD, cls: "sec-card", label: tr("cardIntro"), icon: "i-film" },
         { d: lead, cls: "sec-lead", label: "" },
-        { d: player.duration - introD - 2 * lead - outroD, cls: "sec-notes", label: tr("finalPreviewNotes") },
+        { d: player.duration - introD - 2 * lead - outroD, cls: "sec-notes", label: (appState.scoreMeta && appState.scoreMeta.title) || tr("finalPreviewNotes"), icon: "i-note" },
         { d: lead, cls: "sec-lead", label: "" },
-        { d: outroD, cls: "sec-card", label: tr("cardOutro") }
+        { d: outroD, cls: "sec-card", label: tr("cardOutro"), icon: "i-film" }
       ]);
       finalOverlay.classList.add("hidden");
       updateFinalUi();
@@ -3069,40 +3171,13 @@ finalSeek.addEventListener("input", () => {
   finalSeeking = true;
   const t = (Number(finalSeek.value) / 1000) * finalPlayer.duration;
   finalTime.textContent = `${formatSeconds(t)} / ${formatSeconds(finalPlayer.duration)}`;
+  fpPaintProgress(t);
 });
 finalSeek.addEventListener("change", async () => {
   if (!finalPlayer) return;
   await finalPlayer.seek((Number(finalSeek.value) / 1000) * finalPlayer.duration);
   finalSeeking = false;
   updateFinalUi();
-});
-
-restartBtn.addEventListener("click", () => {
-  // new project: reset everything
-  engine.stop();
-  appState.musicFile = null;
-  appState.musicFileName = "";
-  appState.isScoreLoaded = false;
-  appState.layout = null;
-  appState.projectId = null;
-  appState.tempoDiamonds = [];
-  appState.lastOutputPath = null;
-  engine.setSteps([]);
-  engine.setTempoWords(null);
-  engine.setDiamonds([]);
-  renderAllDiamonds();
-  clearBackground();
-  clearAudio();
-  clearCards();
-  appState.scoreMeta = { title: "", composer: "" };
-  refreshCardEditor();
-  setStatusKey("readyToRender");
-  renderProgressBar.style.width = "0%";
-  renderOpenBtn.style.display = "none";
-  refreshMusicFileState();
-  refreshSummary();
-  savedSignature = null;
-  goToPage(1);
 });
 
 // =================================================================================================
@@ -3171,6 +3246,7 @@ function collectSettings() {
     info: { ...appState.info },
     keyboard: appState.keyboard,
     fingerings: appState.fingerings,
+    playRepeats: appState.playRepeats,
     diamonds: appState.tempoDiamonds.map((d) => ({ id: d.id, ratio: d.ratio, bpm: d.bpm })),
     sync: appState.sync ? appState.sync.map((a) => ({ beat: a.beat, time: Math.round(a.time * 10000) / 10000 })) : null,
     syncPrevOffset: appState.sync ? appState.syncPrevOffset : null,
@@ -3228,6 +3304,7 @@ function applySettings(s, { keepCards = false } = {}) {
   setInfo(normalizeInfo(s.info));
   setKeyboard(!!s.keyboard);
   setFingerings(s.fingerings !== false); // older projects: as written
+  setPlayRepeats(s.playRepeats === true); // older projects (before 1.1.2): every bar once, as they were timed
   if (s.bg) {
     Object.assign(appState.bgSettings, {
       scale: s.bg.scale ?? 100,
@@ -3251,7 +3328,8 @@ function applySettings(s, { keepCards = false } = {}) {
     // older projects had one switch for both effects
     appState.fx = {
       fogOn: !!(s.fx.fogOn ?? s.fx.enabled), fog: lvl(s.fx.fog ?? s.fx.intensity),
-      embersOn: !!(s.fx.embersOn ?? s.fx.enabled), embers: lvl(s.fx.embers ?? s.fx.intensity)
+      embersOn: !!(s.fx.embersOn ?? s.fx.enabled), embers: lvl(s.fx.embers ?? s.fx.intensity),
+      sparksOn: !!s.fx.sparksOn, sparks: s.fx.sparks == null ? DEFAULT_SPARKS : lvl(s.fx.sparks)
     };
   }
   applyFx();
@@ -3452,6 +3530,9 @@ async function refreshProjectsList() {
   const list = await projectStore.listProjects();
   if (token !== projectsListToken) return; // daha yeni bir istek var
   projectsListContainer.innerHTML = "";
+  const countEl = $("projects-count");
+  countEl.textContent = String(list.length);
+  countEl.hidden = list.length === 0;
   if (list.length === 0) {
     const span = document.createElement("span");
     span.className = "no-projects-text";
@@ -3465,7 +3546,19 @@ async function refreshProjectsList() {
 
     const label = document.createElement("span");
     label.textContent = p.name;
+    label.title = p.name;
     pill.appendChild(label);
+    if (p.savedAt) { // when it was saved, in the interface language
+      const when = document.createElement("small");
+      when.className = "project-when";
+      const d = new Date(p.savedAt);
+      const sameDay = d.toDateString() === new Date().toDateString();
+      try {
+        when.textContent = new Intl.DateTimeFormat(document.documentElement.lang || undefined, sameDay ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" }).format(d);
+        when.title = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: "medium", timeStyle: "short" }).format(d);
+      } catch (_) { when.textContent = d.toLocaleDateString(); }
+      pill.appendChild(when);
+    }
 
     const del = document.createElement("button");
     del.className = "project-pill-del";
@@ -3594,6 +3687,389 @@ document.addEventListener("keydown", (e) => {
 });
 
 // =================================================================================================
+// 11b) 1.1.2 — top bar (menus, the piece, undo / redo, settings) and the timeline of step 3
+//      (ruler, video parts, markers, tempo with its diamonds, the recording, playhead). Names that do not fit
+//      become signs: the full text is in the tooltip.
+// =================================================================================================
+// var, not let: the timeline may be asked for (drawTempoCurve) before this section has run
+var stTlQueued = false;
+var stStructRows = [];
+
+function stEl(id) { return document.getElementById(id); }
+function stClock(s) {
+  s = Math.max(0, Math.round(s || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+/** Rebuild the timeline on the next frame (many changes in one frame: once). */
+function stTimelineSoon() {
+  if (stTlQueued) return;
+  stTlQueued = true;
+  requestAnimationFrame(() => {
+    stTlQueued = false;
+    try { stBuildTimeline(); } catch (err) { console.warn("timeline", err); }
+  });
+}
+/** Seconds of the video: intro screens, the score, outro screens. */
+function stSpan() {
+  const intro = listDuration(appState.cards.intro);
+  const score = appState.isScoreLoaded ? Math.max(engine.totalDuration || 0, 0.1) : 0;
+  const outro = listDuration(appState.cards.outro);
+  return { intro, score, outro, total: Math.max(intro + score + outro, 1) };
+}
+/** Printed bar number at a time of the score (repeats: the bar as written). */
+function stBarAt(t) {
+  const steps = engine.timedSteps || [];
+  if (!steps.length) return null;
+  let lo = 0, hi = steps.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (steps[mid].startTime <= t + 1e-6) lo = mid;
+    else hi = mid - 1;
+  }
+  const st = steps[lo];
+  return measureAtBeat(measureTable(), st.wbeat ?? st.beat);
+}
+/** First played time of a written beat. */
+function stTimeAtWrittenBeat(b) {
+  const steps = engine.timedSteps || [];
+  const st = steps.find((s) => (s.wbeat ?? s.beat) >= b - 1e-6);
+  return st ? st.startTime : steps.length ? steps[steps.length - 1].startTime : 0;
+}
+const stCleanText = (t) => String(t || "").replace(/[-]/g, "").replace(/(♩\.?)\s*=/g, "$1 =").replace(/\s+/g, " ").trim();
+
+/** The marks of the piece on the timeline: tempo words, rit. lines, repeats, diamonds. */
+function stStructure() {
+  if (!appState.isScoreLoaded || !scoreManager) return [];
+  const out = [];
+  const tw = scoreManager.tempoWords || {};
+  for (const m of tw.marks || []) {
+    const parts = m.parts || [];
+    const name = stCleanText(parts.map((p, i) => p.kind === "words" ? p.text
+      : p.kind === "note" ? (p.dot ? "♩." : "♩")
+      : `${i > 0 && parts[i - 1].kind === "note" ? "" : " ♩"} = ${p.perMinute}`).join(""));
+    if (name) out.push({ sign: "♩", name, t: stTimeAtWrittenBeat(m.beat), type: "tempo" });
+  }
+  for (const l of tw.lines || []) {
+    const name = stCleanText(l.text);
+    if (name) out.push({ sign: "↘", name, t: stTimeAtWrittenBeat(l.startBeat), type: "ramp" });
+  }
+  const form = scoreManager.form;
+  if (form && repeatsPlayed()) {
+    const table = measureTable();
+    let p0 = 0;
+    form.segments.forEach((s, i) => {
+      if (i > 0) out.push({ sign: "𝄆", name: tr("edRepeatTo", { n: measureAtBeat(table, s.w0) ?? "" }), t: engine.beatToTime(p0), type: "repeat" });
+      p0 += s.w1 - s.w0;
+    });
+  }
+  for (const d of appState.tempoDiamonds || []) {
+    const st = tempoRowStep(d);
+    if (!st) continue;
+    const bpm = Number(d.bpm);
+    out.push({ sign: "◆", name: Number.isFinite(bpm) && bpm > 0 ? `♩ ${Math.round(bpm)}` : `× ${Number(d.ratio || 1).toFixed(2)}`, t: st.startTime, type: "diamond" });
+  }
+  const seen = new Set();
+  return out.filter((r) => {
+    const k = `${r.type}|${r.name}|${Math.round(r.t * 10)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).sort((a, b) => a.t - b.t);
+}
+
+/** Text width in the timeline's font (to decide: name or sign). */
+var stMeasureCtx = null;
+function stTextW(text) {
+  if (!stMeasureCtx) stMeasureCtx = document.createElement("canvas").getContext("2d");
+  stMeasureCtx.font = `500 11px ${getComputedStyle(document.body).fontFamily}`;
+  return stMeasureCtx.measureText(text).width;
+}
+
+function stBuildTimeline() {
+  const lane = stEl("st-video-track");
+  if (!lane) return;
+  const sp = stSpan();
+  const tk = stEl("st-tk");
+  const W = tk.clientWidth || 800;
+  const px = (t) => (t / sp.total) * W;
+  const pct = (t) => `${(t / sp.total) * 100}%`;
+
+  // video parts: a part too short for its name shows its sign (the name is in the tooltip)
+  lane.textContent = "";
+  let at = 0;
+  const block = (cls, start, dur, sign, label, onClick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "st-blk " + cls;
+    b.style.left = pct(start);
+    b.style.width = `calc(${pct(dur)} - 2px)`;
+    b.title = label;
+    const room = px(dur) - 16;
+    if (room >= stTextW(label)) b.textContent = label;
+    else {
+      b.classList.add("sign");
+      b.textContent = room >= 12 ? sign : "";
+    }
+    b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); });
+    lane.appendChild(b);
+  };
+  const openScreens = () => { goToStep(2); };
+  for (const kind of ["intro", "outro"]) {
+    if (kind === "outro") at = sp.intro + sp.score;
+    appState.cards[kind].forEach((c, i) => {
+      const d = cardDuration(c);
+      const label = `${tr(kind === "intro" ? "cardIntro" : "cardOutro")} ${i + 1} · ${d.toFixed(1)} s`;
+      block("screen", at, d, c.videoFile && !c.textEnabled ? "▶" : "T", label, openScreens);
+      at += d;
+    });
+    if (kind === "intro" && appState.isScoreLoaded) {
+      const title = (appState.scoreMeta && appState.scoreMeta.title) || appState.musicFileName;
+      block("score", sp.intro, sp.score, "♪", `${title} · ${formatClock(engine.totalDuration || 0)}`, () => {});
+    }
+  }
+
+  // ruler: a label every 1 / 2 / 5 / 10 / 15 / 30 / 60 … s, small ticks between
+  const ruler = stEl("st-ruler");
+  ruler.textContent = "";
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((s) => (sp.total / s) * 70 <= W) || 600;
+  for (let t = 0; t <= sp.total + 1e-6; t += step / 2) {
+    const s = document.createElement("span");
+    s.style.left = pct(t);
+    if (Math.abs(t / step - Math.round(t / step)) < 1e-6) s.textContent = stClock(t);
+    else s.className = "minor";
+    ruler.appendChild(s);
+  }
+  stEl("st-tl-range").textContent = appState.isScoreLoaded ? `0:00 – ${stClock(sp.total)}` : "";
+
+  // markers: the name where it has room up to the next one, otherwise only the sign (name in the tooltip)
+  stStructRows = stStructure();
+  const marks = stEl("st-markers");
+  marks.textContent = "";
+  const xs = stStructRows.map((r) => px(sp.intro + r.t));
+  stStructRows.forEach((r, i) => {
+    const x = xs[i];
+    // two marks at (almost) the same place: the later one only if it is a diamond and the earlier is not
+    if (i > 0 && x - xs[i - 1] < 9 && !(r.type === "diamond" && stStructRows[i - 1].type !== "diamond")) return;
+    const next = xs.slice(i + 1).find((v) => v - x >= 9);
+    const room = (next === undefined ? W : next) - x - 10;
+    const m = document.createElement("span");
+    m.className = "st-mk t-" + r.type;
+    m.style.left = `${x}px`;
+    m.title = `${r.name} · ${formatClock(r.t)}`;
+    const sign = document.createElement("i");
+    sign.textContent = r.sign;
+    m.appendChild(sign);
+    const label = r.type === "diamond" ? r.name.replace("♩ ", "") : r.name;
+    if (room >= stTextW(label) + 18) {
+      const b = document.createElement("b");
+      b.textContent = label;
+      m.appendChild(b);
+    }
+    m.addEventListener("click", (e) => { e.stopPropagation(); seekTo(r.t); });
+    marks.appendChild(m);
+  });
+
+  // the tempo strip lies under the score part
+  const tempoSpan = stEl("st-tempo-span");
+  tempoSpan.style.left = pct(sp.intro);
+  tempoSpan.style.width = pct(sp.score);
+
+  // the recording, where it plays
+  const wave = stEl("st-wave");
+  const buf = appState.audio && appState.audio.buffer;
+  wave.style.display = buf ? "block" : "none";
+  if (buf) {
+    const off = Number(appState.audio.offset) || 0;
+    wave.style.left = pct(sp.intro + Math.max(0, off));
+    wave.style.width = pct(Math.max(0.1, buf.duration - Math.max(0, -off)));
+    requestAnimationFrame(() => stDrawWave(wave, buf));
+  }
+  stMovePlayhead();
+}
+
+var stWaveKey = "";
+function stDrawWave(canvas, buf) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+  const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  const key = `${w}x${h}|${buf.length}|${buf.duration}`;
+  if (key === stWaveKey) return;
+  stWaveKey = key;
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext("2d");
+  g.clearRect(0, 0, w, h);
+  const data = buf.getChannelData(0);
+  const per = Math.max(1, Math.floor(data.length / w));
+  g.fillStyle = getComputedStyle(document.body).getPropertyValue("--st-f").trim() || "#8E86A0";
+  for (let x = 0; x < w; x++) {
+    let peak = 0;
+    const from = x * per;
+    for (let i = from; i < from + per; i += 16) { const v = Math.abs(data[i] || 0); if (v > peak) peak = v; }
+    const bh = Math.max(1, peak * h * 0.9);
+    g.fillRect(x, (h - bh) / 2, 1, bh);
+  }
+}
+
+function stMovePlayhead() {
+  const ph = stEl("st-phl");
+  if (!ph) return;
+  const sp = stSpan();
+  ph.style.left = `${((sp.intro + (appState.isScoreLoaded ? engine.getTime() : 0)) / sp.total) * 100}%`;
+  ph.style.display = appState.isScoreLoaded ? "block" : "none";
+}
+
+// ---- every ~80 ms: playhead, play state, bar and tempo chips, title, unsaved dot, Render ----
+var stTickAt = 0;
+function stTick() {
+  requestAnimationFrame(stTick);
+  const now = performance.now();
+  if (now - stTickAt < 80) return;
+  stTickAt = now;
+  const meta = appState.scoreMeta || {};
+  const name = appState.musicFile ? (meta.title || appState.musicFileName) : "Eqo Partitura";
+  const doc = stEl("st-doc-name");
+  if (doc.textContent !== name) doc.textContent = name;
+  const dirty = currentPage >= 3 && !appState.rendering && isProjectDirty();
+  stEl("st-dirty-dot").hidden = !dirty;
+  stEl("st-dirty-text").hidden = !dirty;
+  document.body.classList.toggle("st-has-score", !!appState.musicFile);
+  if (currentPage !== 3) return;
+  stMovePlayhead();
+  playBtn.classList.toggle("is-playing", !!engine.isPlaying);
+  if (!appState.isScoreLoaded) return;
+  const t = engine.getTime();
+  const bars = measureTable();
+  const n = stBarAt(t);
+  stEl("st-chip-bar").textContent = n !== null && bars.length ? tr("edBarOf", { n, m: bars[bars.length - 1].num }) : "";
+  const bpm = engine.tempoAt(t);
+  stEl("st-chip-bpm").textContent = Number.isFinite(bpm) ? `♩ ${Math.round(bpm)}` : "";
+}
+requestAnimationFrame(stTick);
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { drawTempoCurve(); stTimelineSoon(); }).observe($("st-tk"));
+// the playhead: grab it (or press anywhere on the ruler and the empty tracks) and drag — the score follows;
+// playing music pauses while dragging and goes on from where it is let go. A thin line and the time show where
+// a click would land.
+var stDrag = null;
+function stTimeAtClientX(x) {
+  const r = $("st-tk").getBoundingClientRect();
+  const sp = stSpan();
+  const t = (Math.min(Math.max(x - r.left, 0), r.width) / Math.max(1, r.width)) * sp.total - sp.intro;
+  return Math.min(Math.max(t, 0), engine.totalDuration || 0);
+}
+$("st-tk").addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || !appState.isScoreLoaded) return;
+  const onHandle = !!e.target.closest("#st-phl");
+  if (!onHandle && e.target.closest("#diamond-track, .st-blk, .st-mk")) return;
+  e.preventDefault();
+  const tk = e.currentTarget;
+  try { tk.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
+  const wasPlaying = engine.isPlaying;
+  if (wasPlaying) playBtn.click();
+  stDrag = { id: e.pointerId, wasPlaying, raf: 0, x: e.clientX };
+  tk.classList.add("dragging");
+  seekTo(stTimeAtClientX(e.clientX));
+  stMovePlayhead();
+});
+$("st-tk").addEventListener("pointermove", (e) => {
+  const hover = $("st-hover");
+  const r = e.currentTarget.getBoundingClientRect();
+  if (appState.isScoreLoaded) {
+    const t = stTimeAtClientX(e.clientX);
+    hover.style.left = `${e.clientX - r.left}px`;
+    hover.dataset.t = formatClock(t);
+    hover.hidden = false;
+  }
+  if (!stDrag || e.pointerId !== stDrag.id) return;
+  stDrag.x = e.clientX;
+  if (stDrag.raf) return;
+  stDrag.raf = requestAnimationFrame(() => {
+    if (!stDrag) return;
+    stDrag.raf = 0;
+    seekTo(stTimeAtClientX(stDrag.x), { silent: true });
+    stMovePlayhead();
+  });
+});
+$("st-tk").addEventListener("pointerleave", () => { $("st-hover").hidden = true; });
+function stEndDrag(e) {
+  if (!stDrag || e.pointerId !== stDrag.id) return;
+  const d = stDrag;
+  stDrag = null;
+  if (d.raf) cancelAnimationFrame(d.raf);
+  $("st-tk").classList.remove("dragging");
+  seekTo(stTimeAtClientX(e.clientX));
+  stMovePlayhead();
+  if (d.wasPlaying && !engine.isPlaying) playBtn.click();
+}
+$("st-tk").addEventListener("pointerup", stEndDrag);
+$("st-tk").addEventListener("pointercancel", stEndDrag);
+$("st-prev").addEventListener("click", () => { if (appState.isScoreLoaded) seekTo(engine.getNeighbourStepTime(engine.getTime(), -1)); });
+$("st-next").addEventListener("click", () => { if (appState.isScoreLoaded) seekTo(engine.getNeighbourStepTime(engine.getTime(), 1)); });
+audioOffsetInput3.addEventListener("input", stTimelineSoon);
+languageSelect.addEventListener("change", () => setTimeout(stTimelineSoon, 50));
+
+// ---- top bar: menus, settings pop-up, undo / redo, Render ----
+const stMenus = $$(".st-mi");
+function closeStMenus() { stMenus.forEach((m) => m.classList.remove("open")); }
+stMenus.forEach((m) => {
+  const btn = m.querySelector(".st-mb");
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const was = m.classList.contains("open");
+    closeStMenus();
+    $("st-pop").classList.remove("open");
+    m.classList.toggle("open", !was);
+  });
+  btn.addEventListener("mouseenter", () => {
+    if (stMenus.some((x) => x.classList.contains("open")) && !m.classList.contains("open")) { closeStMenus(); m.classList.add("open"); }
+  });
+  m.querySelector(".st-dd").addEventListener("click", (e) => { if (e.target.closest("button")) closeStMenus(); });
+});
+$("st-cog").addEventListener("click", (e) => {
+  e.stopPropagation();
+  closeStMenus();
+  $("st-pop").classList.toggle("open");
+});
+document.addEventListener("mousedown", (e) => {
+  if (!e.target.closest(".st-mi")) closeStMenus();
+  if (!e.target.closest(".st-cog-wrap") && !e.target.closest(".lang-menu")) $("st-pop").classList.remove("open");
+});
+async function stOpenScore() {
+  if (appState.rendering) return;
+  if (currentPage !== 1) await goToStep(1);
+  if (currentPage === 1) fileInput.click();
+}
+$("st-m-open").addEventListener("click", stOpenScore);
+$("st-m-save").addEventListener("click", () => { if (appState.musicFile && !appState.rendering) saveCurrentProject(); });
+$("st-m-strip").addEventListener("click", async () => {
+  if (currentPage !== 3) await goToStep(3);
+  if (currentPage === 3) $("export-strip-btn").click();
+});
+$("st-m-undo").addEventListener("click", () => undoStep(-1));
+$("st-m-redo").addEventListener("click", () => undoStep(1));
+$("st-undo").addEventListener("click", () => undoStep(-1));
+$("st-redo").addEventListener("click", () => undoStep(1));
+$("st-m-tpl").addEventListener("click", () => $("templates-btn").click());
+$("st-m-tempolist").addEventListener("click", async () => {
+  if (currentPage !== 3) await goToStep(3);
+  if (currentPage === 3) tempoListBtn.click();
+});
+$("st-m-dark").addEventListener("click", () => setAppTheme("dark"));
+$("st-m-light").addEventListener("click", () => setAppTheme("light"));
+$("st-m-full").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => {});
+});
+$("st-m-play").addEventListener("click", () => { if (currentPage === 3 && !playBtn.disabled) playBtn.click(); });
+$("st-m-reset").addEventListener("click", () => { if (currentPage === 3) resetBtn.click(); });
+$("st-m-update").addEventListener("click", (e) => { if (!e.target.closest("#app-version")) checkForUpdates(tr, { manual: true }); });
+document.addEventListener("keydown", (e) => {
+  if (isDialogOpen() || e.altKey) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o" && !isTypingTarget(e.target)) { e.preventDefault(); stOpenScore(); return; }
+  if (e.key === "Escape") { closeStMenus(); $("st-pop").classList.remove("open"); }
+});
+
+// =================================================================================================
 // 12) Start-up — CRITICAL: keep at the END of the file (after every const/let)
 // =================================================================================================
 languageSelect.addEventListener("change", (e) => changeLanguage(e.target.value));
@@ -3617,7 +4093,7 @@ function init() {
   updateTimeUi(0);
   setRenderVisual(false, 0);
   setAnimTheme(appState.animTheme);
-  setPlayhead(true);
+  setPlayhead(false);
   syncBgControls();
   syncAudioControls();
   applyBgTransforms();

@@ -1,4 +1,4 @@
-// i18n.js — Eqo Partitura çeviri sözlüğü (31 dil). Her dil kendi dosyasında: src/locales/<kod>.js
+// i18n.js — Eqo Partitura çeviri sözlüğü (37 dil). Her dil kendi dosyasında: src/locales/<kod>.js
 // Kural: her dilde AYNI anahtarlar bulunmalıdır. Yer tutucular {ad} biçimindedir.
 import tr from "./locales/tr.js";
 import en from "./locales/en.js";
@@ -10,15 +10,21 @@ import pt from "./locales/pt.js";
 import nl from "./locales/nl.js";
 import pl from "./locales/pl.js";
 import cs from "./locales/cs.js";
+import sk from "./locales/sk.js";
+import sl from "./locales/sl.js";
+import hr from "./locales/hr.js";
 import hu from "./locales/hu.js";
 import ro from "./locales/ro.js";
 import sv from "./locales/sv.js";
 import nb from "./locales/nb.js";
 import da from "./locales/da.js";
 import fi from "./locales/fi.js";
+import lt from "./locales/lt.js";
+import lv from "./locales/lv.js";
 import el from "./locales/el.js";
 import ru from "./locales/ru.js";
 import uk from "./locales/uk.js";
+import bg from "./locales/bg.js";
 import ar from "./locales/ar.js";
 import he from "./locales/he.js";
 import fa from "./locales/fa.js";
@@ -35,8 +41,8 @@ import zhTW from "./locales/zh-TW.js";
 /** Menüdeki sıra; her dil kendi adıyla. */
 export const LANGUAGE_NAMES = {
   tr: "Türkçe", en: "English", de: "Deutsch", fr: "Français", es: "Español", it: "Italiano", pt: "Português",
-  nl: "Nederlands", pl: "Polski", cs: "Čeština", hu: "Magyar", ro: "Română", sv: "Svenska", nb: "Norsk",
-  da: "Dansk", fi: "Suomi", el: "Ελληνικά", ru: "Русский", uk: "Українська", ar: "العربية", he: "עברית",
+  nl: "Nederlands", pl: "Polski", cs: "Čeština", sk: "Slovenčina", sl: "Slovenščina", hr: "Hrvatski", hu: "Magyar", ro: "Română", sv: "Svenska", nb: "Norsk",
+  da: "Dansk", fi: "Suomi", lt: "Lietuvių", lv: "Latviešu", el: "Ελληνικά", ru: "Русский", uk: "Українська", bg: "Български", ar: "العربية", he: "עברית",
   fa: "فارسی", hi: "हिन्दी", th: "ไทย", vi: "Tiếng Việt", id: "Bahasa Indonesia", ms: "Bahasa Melayu",
   ja: "日本語", ko: "한국어", zh: "简体中文", "zh-TW": "繁體中文"
 };
@@ -45,7 +51,7 @@ export const LANGUAGES = Object.keys(LANGUAGE_NAMES);
 export const RTL_LANGUAGES = new Set(["ar", "he", "fa"]);
 
 export const translations = {
-  tr, en, de, fr, es, it, pt, nl, pl, cs, hu, ro, sv, nb, da, fi, el, ru, uk, ar, he, fa, hi, th, vi, id, ms, ja, ko, zh,
+  tr, en, de, fr, es, it, pt, nl, pl, cs, sk, sl, hr, hu, ro, sv, nb, da, fi, lt, lv, el, ru, uk, bg, ar, he, fa, hi, th, vi, id, ms, ja, ko, zh,
   "zh-TW": zhTW
 };
 

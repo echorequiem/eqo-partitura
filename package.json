@@ -1,13 +1,24 @@
 {
   "name": "eqo-partitura",
   "productName": "Eqo Partitura",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Eqo Partitura · Echo Studio — turn MusicXML scores into scrolling, highlighted sheet-music videos (MP4 / WebM).",
   "author": {
     "name": "Echo Masterworks"
   },
   "license": "MIT",
   "homepage": "https://github.com/echorequiem/eqo-partitura",
+  "keywords": [
+    "sheet music video",
+    "musicxml",
+    "musescore",
+    "score video",
+    "scrolling sheet music",
+    "piano tutorial",
+    "music notation",
+    "video maker",
+    "electron"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/echorequiem/eqo-partitura.git"
@@ -33,6 +44,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/cormorant-garamond": "^5.3.0",
+    "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.0",
     "@fontsource-variable/noto-sans-jp": "^5.3.1",
     "@fontsource-variable/noto-sans-sc": "^5.3.1",

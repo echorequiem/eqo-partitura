@@ -26,14 +26,129 @@
       <symbol id="i-render" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/></symbol>
       <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2M21 12h0"/></symbol>
       <symbol id="i-new" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+      <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
+      <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-first" viewBox="0 0 24 24"><path d="M6 5v14M18 6l-8 6 8 6z"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+      <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+      <symbol id="i-diamond" viewBox="0 0 24 24"><path d="M12 3l9 9-9 9-9-9z"/></symbol>
+      <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+      <symbol id="i-shift" viewBox="0 0 24 24"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
     </svg>
 
     <div class="app-shell">
 
-      <!-- ===== sidebar: app, the four steps, appearance ===== -->
+      <!-- ===== top bar: menus, the piece, undo / redo, settings (the video is made on the last step) ===== -->
+      <header class="st-top">
+        <nav class="st-menu">
+          <div class="st-mi">
+            <button type="button" class="st-mb" data-i18n="edMenuFile"></button>
+            <div class="st-dd">
+              <button type="button" id="st-m-open"><span data-i18n="edOpenScore"></span><kbd>Ctrl+O</kbd></button>
+              <button type="button" id="st-m-save" class="st-needs-score"><span data-i18n="saveProj"></span><kbd>Ctrl+S</kbd></button>
+              <button type="button" id="st-m-strip" class="st-needs-score"><span data-i18n="exportStrip"></span></button>
+            </div>
+          </div>
+          <div class="st-mi">
+            <button type="button" class="st-mb" data-i18n="edMenuEdit"></button>
+            <div class="st-dd">
+              <button type="button" id="st-m-undo"><span data-i18n="syncUndo"></span><kbd>Ctrl+Z</kbd></button>
+              <button type="button" id="st-m-redo"><span data-i18n="edRedo"></span><kbd>Ctrl+Y</kbd></button>
+              <hr />
+              <button type="button" id="st-m-tpl"><span data-i18n="tplButton"></span></button>
+              <button type="button" id="st-m-tempolist" class="st-needs-score"><span data-i18n="tempoListBtn"></span></button>
+            </div>
+          </div>
+          <div class="st-mi">
+            <button type="button" class="st-mb" data-i18n="secView"></button>
+            <div class="st-dd">
+              <button type="button" id="st-m-dark"><span data-i18n="themeDark"></span></button>
+              <button type="button" id="st-m-light"><span data-i18n="themeLight"></span></button>
+              <hr />
+              <button type="button" id="st-m-full"><span data-i18n="edFullscreen"></span><kbd>F11</kbd></button>
+            </div>
+          </div>
+          <div class="st-mi">
+            <button type="button" class="st-mb" data-i18n="edMenuPlay"></button>
+            <div class="st-dd">
+              <button type="button" id="st-m-play" class="st-needs-score"><span data-i18n="play"></span><kbd>Space</kbd></button>
+              <button type="button" id="st-m-reset" class="st-needs-score"><span data-i18n="reset"></span><kbd>Home</kbd></button>
+            </div>
+          </div>
+          <div class="st-mi">
+            <button type="button" class="st-mb" data-i18n="edMenuHelp"></button>
+            <div class="st-dd st-dd-help">
+              <p class="st-dd-note" data-i18n="shortcutsHint"></p>
+              <hr />
+              <button type="button" id="st-m-update"><span data-i18n="edUpdates"></span><span id="app-version" class="app-version st-ver"></span></button>
+            </div>
+          </div>
+        </nav>
+        <div class="st-title"><b id="st-doc-name">Eqo Partitura</b><span class="st-udot" id="st-dirty-dot" hidden></span><span class="st-dirty" id="st-dirty-text" hidden><span data-i18n="edUnsaved"></span> · Ctrl+S</span></div>
+        <button type="button" id="st-undo" class="st-ibtn" data-i18n-title="syncUndo"><svg class="d-ico"><use href="#i-undo" /></svg></button>
+        <button type="button" id="st-redo" class="st-ibtn" data-i18n-title="edRedo"><svg class="d-ico"><use href="#i-redo" /></svg></button>
+        <span class="st-vsep"></span>
+        <div class="st-cog-wrap">
+          <button type="button" id="st-cog" class="st-ibtn" data-i18n-title="step3Title"><svg class="d-ico"><use href="#i-cog" /></svg></button>
+          <div class="st-pop" id="st-pop">
+            <div class="st-pop-row"><span data-i18n="themeToggle"></span><div id="theme-switch" class="seg theme-switch" role="radiogroup" data-i18n-title="themeToggle">
+            <button type="button" role="radio" data-apptheme="dark" data-i18n-title="themeDark"><svg class="d-ico"><use href="#i-moon" /></svg></button>
+            <button type="button" role="radio" data-apptheme="light" data-i18n-title="themeLight"><svg class="d-ico"><use href="#i-sun" /></svg></button>
+          </div></div>
+            <div class="st-pop-lang">
+              <select id="language-select" class="lang-select" aria-label="Language">
+                  <option value="tr">Türkçe</option>
+                  <option value="en" selected>English</option>
+                  <option value="de">Deutsch</option>
+                  <option value="fr">Français</option>
+                  <option value="es">Español</option>
+                  <option value="it">Italiano</option>
+                  <option value="pt">Português</option>
+                  <option value="nl">Nederlands</option>
+                  <option value="pl">Polski</option>
+                  <option value="cs">Čeština</option>
+                  <option value="sk">Slovenčina</option>
+                  <option value="sl">Slovenščina</option>
+                  <option value="hr">Hrvatski</option>
+                  <option value="hu">Magyar</option>
+                  <option value="ro">Română</option>
+                  <option value="sv">Svenska</option>
+                  <option value="nb">Norsk</option>
+                  <option value="da">Dansk</option>
+                  <option value="fi">Suomi</option>
+                  <option value="lt">Lietuvių</option>
+                  <option value="lv">Latviešu</option>
+                  <option value="el">Ελληνικά</option>
+                  <option value="ru">Русский</option>
+                  <option value="uk">Українська</option>
+                  <option value="bg">Български</option>
+                  <option value="ar">العربية</option>
+                  <option value="he">עברית</option>
+                  <option value="fa">فارسی</option>
+                  <option value="hi">हिन्दी</option>
+                  <option value="th">ไทย</option>
+                  <option value="vi">Tiếng Việt</option>
+                  <option value="id">Bahasa Indonesia</option>
+                  <option value="ms">Bahasa Melayu</option>
+                  <option value="ja">日本語</option>
+                  <option value="ko">한국어</option>
+                  <option value="zh">简体中文</option>
+                  <option value="zh-TW">繁體中文</option>
+                </select>
+            </div>
+            <label class="st-pop-row sound-row"><span data-i18n="uiSounds"></span><input type="checkbox" class="d-toggle" id="ui-sound-toggle" checked /></label>
+          </div>
+        </div>
+      </header>
+
+      <!-- ===== sidebar: the five steps ===== -->
       <aside class="side">
         <!-- 1.0.1: no brand block — the window title and icon carry the name; #app-version stays for code -->
-        <span id="app-version" class="app-version" hidden></span>
 
         <!-- the five steps: a numeral and a short name (1.0.1: slim sidebar) -->
         <ol class="d-list steps" aria-label="Steps">
@@ -44,46 +159,6 @@
           <li class="step-indicator" id="step-ind-5" data-step="5" tabindex="0"><span class="step-text"><b data-i18n="step5Title"></b></span></li>
         </ol>
 
-        <div class="side-foot">
-          <div id="theme-switch" class="seg theme-switch" role="radiogroup" data-i18n-title="themeToggle">
-            <button type="button" role="radio" data-apptheme="dark" data-i18n-title="themeDark"><svg class="d-ico"><use href="#i-moon" /></svg></button>
-            <button type="button" role="radio" data-apptheme="light" data-i18n-title="themeLight"><svg class="d-ico"><use href="#i-sun" /></svg></button>
-          </div>
-          <select id="language-select" class="lang-select" aria-label="Language">
-            <option value="tr">Türkçe</option>
-            <option value="en" selected>English</option>
-            <option value="de">Deutsch</option>
-            <option value="fr">Français</option>
-            <option value="es">Español</option>
-            <option value="it">Italiano</option>
-            <option value="pt">Português</option>
-            <option value="nl">Nederlands</option>
-            <option value="pl">Polski</option>
-            <option value="cs">Čeština</option>
-            <option value="hu">Magyar</option>
-            <option value="ro">Română</option>
-            <option value="sv">Svenska</option>
-            <option value="nb">Norsk</option>
-            <option value="da">Dansk</option>
-            <option value="fi">Suomi</option>
-            <option value="el">Ελληνικά</option>
-            <option value="ru">Русский</option>
-            <option value="uk">Українська</option>
-            <option value="ar">العربية</option>
-            <option value="he">עברית</option>
-            <option value="fa">فارسی</option>
-            <option value="hi">हिन्दी</option>
-            <option value="th">ไทย</option>
-            <option value="vi">Tiếng Việt</option>
-            <option value="id">Bahasa Indonesia</option>
-            <option value="ms">Bahasa Melayu</option>
-            <option value="ja">日本語</option>
-            <option value="ko">한국어</option>
-            <option value="zh">简体中文</option>
-            <option value="zh-TW">繁體中文</option>
-          </select>
-          <label class="sound-row" data-i18n-title="uiSounds"><svg class="d-ico" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><input type="checkbox" class="d-toggle" id="ui-sound-toggle" checked /></label>
-        </div>
       </aside>
 
       <main class="main">
@@ -97,8 +172,9 @@
             </div>
           </header>
 
-          <!-- layout: [score file | saved projects | music file] over [video format | colour screen] -->
+          <!-- 1.1.2 layout: left column [score file · music file · saved projects (tall list)], right [video format over colour screen] -->
           <div class="page-body setup-grid">
+              <div class="area-files">
               <article class="d-card area-score d-rise" style="--i:1">
                 <span class="d-label sec" data-i18n="musicFile"></span>
                 <div class="drop-zone-wrapper music-drop" id="music-drop-zone-wrap">
@@ -114,11 +190,6 @@
                     <span class="d-chip browse-btn" id="lbl-change-file-text" data-i18n="changeClick"></span>
                   </div>
                 </div>
-              </article>
-
-              <article class="d-card area-projects d-rise" style="--i:2">
-                <span class="d-label sec" data-i18n="savedProjects"></span>
-                <div id="projects-list-container" class="projects-list"></div>
               </article>
 
               <article class="d-card area-audio d-rise" style="--i:3">
@@ -139,6 +210,13 @@
                   </div>
                 </div>
               </article>
+              </div>
+
+              <article class="d-card area-projects d-rise" style="--i:2">
+                <div class="proj-head"><span class="d-label sec" data-i18n="savedProjects"></span><b class="proj-count" id="projects-count" hidden></b></div>
+                <div id="projects-list-container" class="projects-list"></div>
+              </article>
+
 
               <article class="d-card area-format d-rise" style="--i:4">
                 <span class="d-label sec" data-i18n="secVideoFormat"></span>
@@ -309,15 +387,24 @@
                     <input type="range" class="d-range" id="bg-pos-y-range" min="-100" max="100" value="0" /></label>
                 </div>
 
-                <!-- atmosphere: haze and embers, each with its own switch and intensity (one column each) -->
+                <!-- atmosphere: haze, glitter and sparks, each with its own switch and intensity (one column each) -->
                 <span class="d-label" data-i18n="secAtmosphere"></span>
-                <div class="pair-grid">
-                  <button id="fog-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgFog"></span><i class="switch"></i></button>
-                  <button id="embers-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgEmbers"></span><i class="switch"></i></button>
-                  <label class="slider-row fx-row" id="fog-row"><span><span data-i18n="fogIntensity"></span><b class="d-mono d-accent"><span id="fog-val">35</span>%</b></span>
+                <div class="fx-list">
+                  <div class="fx-line">
+                    <button id="fog-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgFog"></span><i class="switch"></i></button>
+                    <label class="slider-row fx-row" id="fog-row"><span><span data-i18n="fogIntensity"></span><b class="d-mono d-accent"><span id="fog-val">35</span>%</b></span>
                     <input type="range" class="d-range" id="fog-range" min="5" max="100" value="35" /></label>
-                  <label class="slider-row fx-row" id="embers-row"><span><span data-i18n="embersIntensity"></span><b class="d-mono d-accent"><span id="embers-val">35</span>%</b></span>
+                  </div>
+                  <div class="fx-line">
+                    <button id="embers-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgEmbers"></span><i class="switch"></i></button>
+                    <label class="slider-row fx-row" id="embers-row"><span><span data-i18n="embersIntensity"></span><b class="d-mono d-accent"><span id="embers-val">35</span>%</b></span>
                     <input type="range" class="d-range" id="embers-range" min="5" max="100" value="35" /></label>
+                  </div>
+                  <div class="fx-line">
+                    <button id="sparks-toggle-btn" type="button" class="toggle-row"><span data-i18n="tgSparks"></span><i class="switch"></i></button>
+                    <label class="slider-row fx-row" id="sparks-row"><span><span data-i18n="sparksIntensity"></span><b class="d-mono d-accent"><span id="sparks-val">30</span>%</b></span>
+                    <input type="range" class="d-range" id="sparks-range" min="5" max="100" value="30" /></label>
+                  </div>
                 </div>
               </div>
 
@@ -406,9 +493,9 @@
             <div class="bar-title"><span class="d-label" id="config-summary-text">60 FPS • 1080p • 16:9</span><h1 class="d-title" data-i18n="step3Title"></h1></div>
             <div class="bar-actions">
               <button id="back-to-page2" class="d-btn is-ghost"><svg class="d-ico"><use href="#i-back" /></svg><span data-i18n="backToBg"></span></button>
-              <button id="templates-btn" class="d-btn"><svg class="d-ico"><use href="#i-save" /></svg><span data-i18n="tplButton"></span></button>
-              <button id="export-strip-btn" class="d-btn"><svg class="d-ico"><use href="#i-strip" /></svg><span data-i18n="exportStrip"></span></button>
-              <button id="save-project-btn-2" class="d-btn is-positive"><svg class="d-ico"><use href="#i-save" /></svg><span data-i18n="saveProj"></span></button>
+              <button id="templates-btn" class="d-btn is-icon" data-i18n-title="tplButton"><svg class="d-ico"><use href="#i-grid" /></svg></button>
+              <button id="export-strip-btn" class="d-btn is-icon" data-i18n-title="exportStrip"><svg class="d-ico"><use href="#i-strip" /></svg></button>
+              <button id="save-project-btn-2" class="d-btn is-icon" data-i18n-title="saveProj"><svg class="d-ico"><use href="#i-save" /></svg></button>
               <button id="to-page4" class="d-btn is-primary"><span data-i18n="finalize"></span><svg class="d-ico"><use href="#i-next" /></svg></button>
             </div>
           </header>
@@ -436,36 +523,17 @@
             <!-- settings in one card, one category at a time -->
             <article class="d-card settings-panel d-rise" style="--i:2">
               <div class="seg tabs p3-tabs" role="tablist">
-                <button type="button" class="pill p3-tab active" data-tab="tempo" data-i18n="tabTempoMap"></button>
-                <button type="button" class="pill p3-tab" data-tab="timing" data-i18n="secTempo"></button>
+                <button type="button" class="pill p3-tab active" data-tab="timing" data-i18n="secTempo"></button>
                 <button type="button" class="pill p3-tab" data-tab="view" data-i18n="secView"></button>
                 <button type="button" class="pill p3-tab" data-tab="info" data-i18n="secOverlay"></button>
               </div>
 
-              <!-- tempo map: diamonds, the tempo curve, start tempo, music offset -->
-              <div class="p3-pane active" data-pane="tempo">
-                <div class="diamond-row">
-                  <button id="add-diamond-btn" class="d-btn is-sm" data-i18n="diamond"></button>
-                  <button id="tempo-list-btn" class="d-btn is-sm" data-i18n="tempoListBtn"></button>
-                  <span id="lbl-diamond-count" class="d-chip"></span>
-                </div>
-                <div id="diamond-track" class="diamond-track" data-i18n-title="tlTrackHint"><canvas id="tempo-curve" class="tempo-curve"></canvas><i id="tempo-curve-head" class="tempo-curve-head"></i></div>
-                <div class="inline-fields">
-                  <label class="num-field"><span data-i18n="baseBpm"></span><input type="number" id="bpm-input" class="d-input num-input" value="120" min="20" max="400" step="any" /></label>
-                  <label class="num-field" id="audio-offset-mini" style="display: none;"><span data-i18n="audioOffsetShort"></span><input type="number" id="audio-offset-input-3" class="d-input num-input" value="0" step="0.05" min="-600" max="600" /></label>
-                </div>
-                <!-- recording check: where the notes and the music track drift apart (ui/syncReport.js) -->
-                <div class="sync-row" id="sync-row" hidden>
-                  <button id="sync-check-btn" class="d-btn is-sm" data-i18n="syncCheck"></button>
-                  <span id="sync-state" class="d-chip sync-state" data-i18n="syncFollowing" data-i18n-title="syncFollowingTip" hidden></span>
-                  <button id="sync-undo-btn" class="d-btn is-sm is-ghost" data-i18n="syncUndo" hidden></button>
-                </div>
-              </div>
-
               <!-- timing: fermatas, tap tempo ("Set" makes it the start tempo or a diamond here) -->
-              <div class="p3-pane" data-pane="timing">
+              <div class="p3-pane active" data-pane="timing">
                 <label class="slider-row"><span><span data-i18n="fermataStretch"></span><b class="d-mono d-accent">×<span id="fermata-val">2.00</span></b></span>
                   <input type="range" class="d-range" id="fermata-range" min="1" max="6" step="0.05" value="2" /></label>
+                <!-- shown when the score has repeats, voltas, D.C. / D.S. (core/form.js) -->
+                <label class="row" id="repeats-row" hidden><span data-i18n="playRepeats" data-i18n-title="playRepeatsHint"></span><input type="checkbox" class="d-toggle" id="repeats-toggle" checked /></label>
                 <div class="tap-row">
                   <button id="tap-btn" class="d-btn is-sm tap-btn" data-i18n-title="tapHint"><span data-i18n="tapTempo"></span> <kbd>T</kbd></button>
                   <b id="tap-bpm" class="d-mono d-accent tap-bpm">♩ —</b>
@@ -484,7 +552,7 @@
                 </div>
                 <label class="slider-row"><span><span data-i18n="noteSize"></span><b class="d-mono d-accent"><span id="zoom-val">70</span>%</b></span>
                   <input type="range" class="d-range" id="zoom-range" min="30" max="150" value="70" /></label>
-                <label class="row"><span data-i18n="playhead"></span><input type="checkbox" class="d-toggle" id="playhead-toggle" checked /></label>
+                <label class="row"><span data-i18n="playhead"></span><input type="checkbox" class="d-toggle" id="playhead-toggle" /></label>
                 <label class="row"><span data-i18n="keyboardView"></span><input type="checkbox" class="d-toggle" id="keyboard-toggle" /></label>
                 <label class="row"><span data-i18n="fingerings"></span><input type="checkbox" class="d-toggle" id="fingering-toggle" checked /></label>
               </div>
@@ -507,14 +575,55 @@
             </article>
           </div>
 
-          <!-- glass player bar -->
-          <footer class="player d-glass">
-            <button id="play-btn" class="d-btn is-primary play-btn"></button>
-            <button id="reset-btn" class="d-btn is-ghost" data-i18n="reset"></button>
-            <span id="time-current" class="d-mono time-label">0:00.0</span>
-            <input type="range" class="d-range" id="seek-range" min="0" max="1000" step="1" value="0" />
-            <span id="time-total" class="d-mono time-label">0:00.0</span>
-            <span class="shortcuts-hint" data-i18n="shortcutsHint"></span>
+          <!-- transport and timeline (ruler, video parts, markers, tempo with its diamonds, the recording) -->
+          <footer class="st-tl">
+            <div class="st-trn">
+              <button id="reset-btn" class="st-ibtn" data-i18n-title="reset"><svg class="d-ico"><use href="#i-first" /></svg></button>
+              <button id="st-prev" class="st-ibtn" data-i18n-title="edPrevNote"><svg class="d-ico"><use href="#i-prev" /></svg></button>
+              <button id="play-btn" class="st-play"></button>
+              <button id="st-next" class="st-ibtn" data-i18n-title="edNextNote"><svg class="d-ico"><use href="#i-fwd" /></svg></button>
+              <span class="st-time"><span id="time-current" class="time-label">0:00.0</span> <span class="st-f">/ <span id="time-total" class="time-label">0:00.0</span></span></span>
+              <input type="range" class="d-range" id="seek-range" min="0" max="1000" step="1" value="0" />
+              <span class="st-chip" id="st-chip-bar"></span>
+              <span class="st-chip" id="st-chip-bpm"></span>
+              <span class="shortcuts-hint" hidden></span>
+            </div>
+            <div class="st-tlbar">
+              <button id="add-diamond-btn" class="st-ibtn" data-i18n-title="diamond"><svg class="d-ico"><use href="#i-diamond" /></svg></button>
+              <button id="tempo-list-btn" class="st-ibtn" data-i18n-title="tempoListBtn"><svg class="d-ico"><use href="#i-list" /></svg></button>
+              <span id="lbl-diamond-count" class="st-chip st-dcount" data-i18n-title="edDiamonds"></span>
+              <span class="st-vsep"></span>
+              <label class="st-num" data-i18n-title="baseBpm"><svg class="d-ico"><use href="#i-note" /></svg><input type="number" id="bpm-input" class="d-input num-input" value="120" min="20" max="400" step="any" /></label>
+              <label class="st-num" id="audio-offset-mini" style="display: none;" data-i18n-title="audioOffsetShort"><svg class="d-ico"><use href="#i-shift" /></svg><input type="number" id="audio-offset-input-3" class="d-input num-input" value="0" step="0.05" min="-600" max="600" /></label>
+              <div class="sync-row" id="sync-row" hidden>
+                <button id="sync-check-btn" class="st-ibtn" data-i18n-title="syncCheck"><svg class="d-ico"><use href="#i-sync" /></svg></button>
+                <span class="st-chip" id="st-sync-p"></span>
+                <span id="sync-state" class="st-chip sync-state" data-i18n="syncFollowing" data-i18n-title="syncFollowingTip" hidden></span>
+                <button id="sync-undo-btn" class="st-ibtn" data-i18n-title="syncUndo" hidden><svg class="d-ico"><use href="#i-undo" /></svg></button>
+              </div>
+              <span class="st-grow"></span>
+              <span class="st-f st-range" id="st-tl-range"></span>
+            </div>
+            <div class="st-tlg">
+              <div class="st-th">
+                <div class="h-ruler"></div>
+                <div class="h-video" data-i18n-title="edVideoTrack"><svg class="d-ico"><use href="#i-film" /></svg><span data-i18n="edVideoTrack"></span></div>
+                <div class="h-mark" data-i18n-title="edMarkers"><svg class="d-ico"><use href="#i-flag" /></svg><span data-i18n="edMarkers"></span></div>
+                <div class="h-tempo" data-i18n-title="edTempo"><svg class="d-ico"><use href="#i-diamond" /></svg><span data-i18n="edTempo"></span></div>
+                <div class="h-audio" data-i18n-title="tabMusic"><svg class="d-ico"><use href="#i-wave" /></svg><span data-i18n="tabMusic"></span></div>
+              </div>
+              <div class="st-tk" id="st-tk">
+                <div class="st-ruler" id="st-ruler"></div>
+                <div class="st-trk h-video" id="st-video-track"></div>
+                <div class="st-trk h-mark" id="st-markers"></div>
+                <div class="st-trk h-tempo"><div class="st-tempo-span" id="st-tempo-span">
+                  <div id="diamond-track" class="diamond-track" data-i18n-title="tlTrackHint"><canvas id="tempo-curve" class="tempo-curve"></canvas><i id="tempo-curve-head" class="tempo-curve-head"></i></div>
+                </div></div>
+                <div class="st-trk h-audio"><canvas id="st-wave"></canvas></div>
+                <div class="st-hover" id="st-hover" hidden></div>
+                <div class="st-phl" id="st-phl" data-i18n-title="edDragPlayhead"></div>
+              </div>
+            </div>
           </footer>
         </section>
 
@@ -538,12 +647,16 @@
                   <small class="hint-text" data-i18n="finalPreviewHint"></small>
                 </div>
               </div>
-              <div class="final-preview-controls">
-                <button id="final-preview-play" class="d-btn is-sm" disabled></button>
-                <span id="final-preview-time" class="d-mono time-label">0:00 / 0:00</span>
-                <input type="range" class="d-range" id="final-preview-seek" min="0" max="1000" value="0" disabled />
+              <!-- 1.1.2: one player bar — round play button, time, and a scrub track made of the video's parts -->
+              <div class="final-preview-controls fp-bar">
+                <button id="final-preview-play" class="st-play fp-play" disabled></button>
+                <span id="final-preview-time" class="fp-time">0:00 / 0:00</span>
+                <div class="fp-scrub" id="fp-scrub">
+                  <div id="final-preview-sections" class="final-preview-sections"></div>
+                  <input type="range" class="fp-seek" id="final-preview-seek" min="0" max="1000" value="0" disabled />
+                  <span class="fp-tip" id="fp-tip" hidden></span>
+                </div>
               </div>
-              <div id="final-preview-sections" class="final-preview-sections"></div>
             </article>
           </div>
         </section>
@@ -554,7 +667,6 @@
             <div class="bar-title"><h1 class="d-title" data-i18n="step5Title"></h1></div>
             <div class="bar-actions">
               <button id="back-to-page4" class="d-btn is-ghost"><svg class="d-ico"><use href="#i-back" /></svg><span data-i18n="backToPreview"></span></button>
-              <button id="restart-btn" class="d-btn is-ghost"><svg class="d-ico"><use href="#i-new" /></svg><span data-i18n="newProj"></span></button>
               <button id="save-project-btn-3" class="d-btn is-positive"><svg class="d-ico"><use href="#i-save" /></svg><span data-i18n="saveProj"></span></button>
             </div>
           </header>

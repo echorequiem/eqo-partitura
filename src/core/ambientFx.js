@@ -1,5 +1,5 @@
-// ambientFx.js — "atmosphere" over the background: a very light drifting haze and tiny embers rising
-// like sparks from a campfire. Purely a function of time t, so the preview and the rendered video show
+// ambientFx.js — "atmosphere" over the background: a very light drifting haze, soft glitter rising (named
+// "embers" in the code and in saved projects, shown as "Glitter" since 1.1.2) and sharp sparks rising the same way. Purely a function of time t, so the preview and the rendered video show
 // exactly the same thing, frame for frame. Intensity 0…1 (default 0.35 = subtle, just enough to feel alive).
 
 export const DEFAULT_FX_INTENSITY = 0.35;
@@ -62,17 +62,90 @@ function getSprites() {
   return sprites;
 }
 
-/** Normalises settings: a number (both effects) or { fog, embers } with 0…1 each (0 = off). */
+/** Normalises settings: a number (haze and glitter, as before 1.1.2) or { fog, embers, sparks } with 0…1 each (0 = off). */
 export function fxLevels(opts) {
-  if (typeof opts === "number") return { fog: opts, embers: opts };
+  if (typeof opts === "number") return { fog: opts, embers: opts, sparks: 0 };
   const c = (v) => Math.max(0, Math.min(1, Number(v) || 0));
-  return { fog: c(opts && opts.fog), embers: c(opts && opts.embers) };
+  return { fog: c(opts && opts.fog), embers: c(opts && opts.embers), sparks: c(opts && opts.sparks) };
+}
+
+/** Any effect on? */
+export function fxAny(opts) {
+  const l = fxLevels(opts);
+  return l.fog > 0 || l.embers > 0 || l.sparks > 0;
+}
+
+// sparks: the same rise as the glitter (from below, swaying, fading in and out), but each one is a thin short
+// streak instead of a soft dot — warm, dim and quiet (1.1.2: no white-hot heads, no star glints; they only
+// suggest sparks and stay behind the music). Own seed, so sparks and glitter do not sit on each other.
+export const DEFAULT_SPARKS = 0.3;
+const MAX_SPARKS = 90;
+const SPARKS = (() => {
+  const rnd = mulberry32(20261211);
+  const list = [];
+  for (let i = 0; i < MAX_SPARKS; i++) {
+    list.push({
+      x: rnd(),
+      phase: rnd(),
+      speed: 0.05 + rnd() * 0.08,
+      sway: 0.004 + rnd() * 0.014,
+      swayFreq: 0.3 + rnd() * 0.7,
+      swayPh: rnd() * Math.PI * 2,
+      drift: (rnd() - 0.5) * 0.05,
+      size: 0.6 + rnd() * 0.9,
+      len: 8 + rnd() * 10, // tail length, px at 1080p
+      flicker: 3 + rnd() * 6,
+      flickerPh: rnd() * Math.PI * 2,
+      warm: rnd() // 0 = deep orange … 1 = amber
+    });
+  }
+  return list;
+})();
+
+function drawSparks(ctx, W, H, t, k) {
+  const px = Math.max(H / 1080, 0.9);
+  const count = Math.round(MAX_SPARKS * k * Math.min(1.6, (W * H) / (1920 * 1080) + 0.4));
+  ctx.lineCap = "round";
+  for (let i = 0; i < count; i++) {
+    const e = SPARKS[i];
+    const life = (t * e.speed + e.phase) % 1.15;
+    const fadeIn = Math.min(1, life / 0.18);
+    const fadeOut = Math.min(1, (1.15 - life) / 0.5);
+    const flick = 0.7 + 0.3 * Math.sin(t * e.flicker + e.flickerPh);
+    const alpha = fadeIn * fadeOut * flick * (0.45 + 0.3 * k); // ~0.55 at the default, never full
+    if (alpha <= 0.02) continue;
+    // position, and where it was a moment ago: the tail follows the path back
+    const at = (tt) => {
+      const l = (tt * e.speed + e.phase) % 1.15;
+      return [(e.x + Math.sin(tt * e.swayFreq + e.swayPh) * e.sway + e.drift * l) * W, H * (1.05 - l)];
+    };
+    const [x1, y1] = at(t);
+    const [xb, yb] = at(t - 0.04);
+    let dx = x1 - xb;
+    let dy = y1 - yb;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > H * 0.5) { dx = 0; dy = -1; } else { dx /= d; dy /= d; } // just wrapped round: point straight up
+    const L = e.len * px;
+    const x0 = x1 - dx * L;
+    const y0 = y1 - dy * L;
+    const g = 120 + Math.round(60 * e.warm);
+    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+    grad.addColorStop(0, `rgba(230,${g - 50},40,0)`);
+    grad.addColorStop(1, `rgba(255,${g + 30},${80 + Math.round(40 * e.warm)},1)`);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = (0.9 + 0.6 * e.size) * px;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  }
 }
 
 /** Draws the effect for time t (seconds) over the whole canvas W×H. `opts`: see fxLevels(). */
 export function drawAmbientFx(ctx, W, H, t, opts = DEFAULT_FX_INTENSITY) {
-  const { fog, embers } = fxLevels(opts);
-  if ((fog <= 0 && embers <= 0) || !(W > 0) || !(H > 0)) return;
+  const { fog, embers, sparks } = fxLevels(opts);
+  if ((fog <= 0 && embers <= 0 && sparks <= 0) || !(W > 0) || !(H > 0)) return;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.filter = "none";
@@ -111,6 +184,7 @@ export function drawAmbientFx(ctx, W, H, t, opts = DEFAULT_FX_INTENSITY) {
     ctx.globalAlpha = Math.min(1, alpha);
     ctx.drawImage(spr[Math.min(2, Math.floor(e.hue * 3))], x - s / 2, y - s / 2, s, s);
   }
+  if (sparks > 0) drawSparks(ctx, W, H, t, sparks);
   ctx.restore();
 }
 
@@ -125,10 +199,10 @@ export class AmbientFxOverlay {
     this.t0 = performance.now();
   }
 
-  /** levels: { fog, embers } (0 = off). */
+  /** levels: { fog, embers, sparks } (0 = off). */
   set(levels) {
     this.intensity = fxLevels(levels);
-    this.enabled = this.intensity.fog > 0 || this.intensity.embers > 0;
+    this.enabled = fxAny(this.intensity);
     this.canvas.style.display = this.enabled ? "block" : "none";
     if (this.enabled && !this.raf) this._loop();
   }

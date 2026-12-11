@@ -3,6 +3,93 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] - 2026-12-11
+
+### Added
+- **Sparks:** a new atmosphere effect beside haze and glitter. Sparks rise from below like the glitter, but each
+  one is a thin, short, warm streak instead of a soft dot — kept dim and quiet, so it stays behind the music
+  (30 % by default).
+  Same in the preview and the video; its own switch and strength. Haze, glitter and sparks are one line each on
+  step 2.
+- **Every symbol of the MuseScore palettes** is drawn: all fermata shapes (very short, short, angled, normal,
+  long, square, very long, curlew, above and below), stress / unstress, spiccato, open string, thumb position,
+  Haydn turn, shake, vertical turn, schleifer, caesura, segno and coda, metric modulations ("♩ = ♩") and 22ma.
+  The music signs come from the Leland and Bravura fonts (SIL Open Font License 1.1).
+- **Each kind of symbol glows in its own way** — the same in the preview and the video: dynamics strike as hard
+  as they are loud (soft ones bloom in), accents punch, staccato sparks, ornaments pulse once per note, tremolos
+  flicker, fermatas swell and settle over the hold, the light climbs an arpeggio from the bottom note to the top,
+  hairpins, pedals, 8va and text lines fill with the playhead (rit. lines with slow ripples that slow down,
+  accel. with quick ones), tempo marks and words shine once, segno / coda / D.C. / Fine pulse like a beacon,
+  breath marks and caesuras fade out like a breath.
+- **Lines of the "Lines" palette:** rit. / accel. lines and text lines with their own style (solid, dashed,
+  dotted, with or without hooks), above or below the staff.
+- **Repeats, voltas (1. / 2. endings), D.C., D.S., Fine and To Coda are played** in the order MuseScore plays
+  them: at a repeat sign the camera glides back to where the repeat starts, a first ending is skipped the
+  second time through, after a D.C. / D.S. the music stops at Fine or jumps to the Coda. The score stays one
+  line with every bar once. A "Play repeats" switch in the timing settings (shown only when the score has
+  repeats) turns it off.
+- **Type a slider's value:** a click on the value of a slider (note size, fermatas, scale, opacity, volume…)
+  opens a small field; Enter sets the exact value.
+- **37 languages:** Slovak, Croatian, Slovenian, Bulgarian, Lithuanian and Latvian join the language menu. On
+  first start a Serbo-Croatian or Bosnian system language opens the app in Croatian.
+
+### Changed
+- **The five steps stay; the look is new** (the approved draft's design language): flat panels with hairline
+  borders, a near-black with a very slight violet cast whose lighter shades turn faintly violet (not grey), one
+  soft lavender accent, the main action in ivory, no glass, no glow in the interface.
+- **Top bar:** menus (File, Edit, View, Playback, Help), the piece's title with an unsaved-changes dot,
+  undo / redo and a settings pop-up (theme, language, interface sounds — moved out of the step list). The video
+  is made on the last step, as before.
+- **Step 3 ends in a transport and a timeline:** previous / next note, a round play button, time, the current
+  bar and tempo; then the ruler, the video parts (intro screens · score · outro screens), the markers (tempo
+  words, rit. lines, repeats, diamonds), the tempo map with its diamonds and the recording's waveform, with a
+  playhead; a click jumps there. The tempo tools (diamond, tempo list, start tempo, music offset, recording
+  check) sit in the timeline's bar; the video and its settings are side by side above.
+- **The playhead can be dragged:** it has a grip and a wide grab area, the score follows while dragging (music
+  pauses and goes on where it is let go), and hovering the timeline shows the time a click would go to.
+- **Step 4's player** is one bar: a round play button, the time, and a scrub track made of the video's parts
+  (intro screens, the piece, outro screens) that fill as the video goes, with their names — or only a sign when
+  a part is narrow — and the time under the pointer.
+- **Step 1, laid out again:** score and music on the left, with the saved projects under them as a tall list
+  (name and when it was saved, the count beside the title; it showed two projects at a time); on the right, the
+  video format in two columns over the colour screen, whose choices sit in two columns beside the picker.
+- **A tempo mark glows for two bars** (from its note to the start of the bar after next).
+- **The step list is as wide as its longest name**, so no language spills out of it; long labels on the
+  background tab and the staff buttons wrap instead of being cut.
+- **The cursor line is off by default** (switch it on in step 3's View tab); saved projects keep their own setting.
+- **The window opens maximized.**
+- **"Embers" is now "Glitter"** (it is the same soft, rising effect; the name fits it better).
+- **Signs where words do not fit:** a marker or a short video part shows its sign (♩ ↘ 𝄆 ◆, T / ▶) when its name
+  has no room, and the page-bar actions of step 3 (templates, strip image, save) and the timeline tools are
+  icons — the full names are in the tooltips.
+- **Inter** for text and numbers (equal-width digits, open zero); Noto for Japanese and Chinese.
+
+### Fixed
+- **A tempo mark crossed by a slur** no longer keeps glowing with the slur in the video and the preview of step 4:
+  a slur's wide box lit whatever text lay under it; slurs and ties are now lit on a layer of their own.
+- **One sound per click** on the video format buttons (a click on a label also clicks its input: two sounds).
+- **Dense passages no longer stutter in the preview.** The halo of the lit notes was a CSS filter on each lit
+  element of the whole score drawing; it is now drawn on one canvas behind the score, the same way the video
+  draws it (a blurred shadow of each shape in its staff's colour). Measured on a dense prelude over 10 s of
+  playback: frames over 33 ms went from about 120 to 3.
+- **rit. / 8va / pedal lines vanished while they glowed** (a straight line has no height, and the glow was laid
+  over its box) and came back afterwards; they now stay and the light runs along them.
+- **A rit. line ending at the end of a bar** ran on to the next bar and over "Tempo I"; it now ends before the
+  barline (or a clef / key / time change, or a word in its way), as in MuseScore.
+- **A bass clef in the treble staff:** VexFlow puts an invisible copy of a clef change into the other staff; the
+  dark theme and the video painted it white.
+- **Beams of 64th / 32nd notes after an 8th** (Mariage d'Amour) were broken into stubs that looked like dotted
+  notes; they are drawn whole, as in MuseScore.
+- **The first pedal mark was black in the video (dark theme):** the video took its picture of the score while the
+  preview was lighting that pedal at 0:00; the preview's glow paint is no longer in that picture.
+- **Export page:** the "New project" button (it left the app in a broken state) is gone; Back sits left of Save,
+  as on the other pages.
+- **Tempo marks with brackets** ("Moderato (♩ = 80)") lost their brackets; the words and the metronome mark of
+  one tempo mark ("Più lento (♩ = 60)") now light up at the same moment.
+- **Text between the piano staves** (dynamics, words) no longer sits on the barline that joins the two staves:
+  the barline is broken around the text, as in MuseScore.
+- **Notes after a D.C. al Fine** lost their symbols: the score is now read in the written order.
+
 ## [1.1.1] - 2026-12-07
 
 ### Fixed
