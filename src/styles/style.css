@@ -669,7 +669,11 @@ label.row { cursor: pointer; }
 
 /* the product's effect (not interface style): glow colour per staff — first staff = --active-note-color,
    other staves (.glow-b) = --active-note-color-2. Must match the render engine. */
-.viewport .note-active { --note-glow: var(--active-note-color); filter: drop-shadow(0 0 6px var(--note-glow)); }
+.viewport .note-active { --note-glow: var(--active-note-color); }
+/* 1.1.3: the halo is drawn on .glow-canvas (playbackEngine._drawGlow) — a CSS filter on every lit element made dense
+   passages stutter. Only elements without a shape to draw (text) keep the CSS halo. */
+.viewport .note-active.glow-css { filter: drop-shadow(0 0 6px var(--note-glow)); }
+.glow-canvas { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
 .viewport .note-active.glow-b { --note-glow: var(--active-note-color-2, var(--active-note-color)); }
 .viewport .note-active:not(g):not([fill="none"]),
 .viewport .note-active *:not(g):not([fill="none"]) { fill: var(--note-glow) !important; }

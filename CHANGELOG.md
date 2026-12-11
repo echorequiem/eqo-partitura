@@ -6,28 +6,30 @@ All notable changes to this project are documented here. The format follows
 ## [1.1.3] - trial build (not released)
 
 ### Changed
-- **One editor window instead of five pages, in the look of the approved draft:** graphite panels edge to edge
-  with hairline borders, ivory text, one cool accent, the Render button in ivory.
-  - Top bar: menus (File, Edit, View, Playback, Help), the piece's title with an unsaved-changes dot, undo / redo,
-    a settings pop-up (theme, language, interface sounds) and Render.
-  - Left panel: **Project** (score, music and background with a picture and a status line, the intro / outro
-    screens as small pictures, saved projects, a project summary: video length, notes, bars, format),
-    **Structure** (the map of the piece: tempo words, rit. lines, fermatas, repeats, diamonds, the end, each
-    with its bar and time; filter, go to bar, click to jump) and **Presets** (glow colours, background
-    patterns, screen templates that add a screen, own look templates applied with one click).
-  - Monitor with Draft / Full quality (the render preview) and full screen (F); transport with previous / next
-    note, a round play button, time, the current bar and tempo.
-  - Inspector on the right: the settings of what is selected (the score, or a screen) in folding sections.
-  - Timeline: ruler, the video parts (intro screens · score · outro screens), markers, the tempo map with its
-    diamonds, the recording's waveform and a playhead; click to jump or select.
-- **Start screen in the monitor** while nothing is open; choosing or dropping a score (or opening a saved
-  project) lays it out in the editor at once.
-- **Render window:** the full-quality preview and the export open over the editor and close back to it.
-- **Selecting a screen** shows it as a still on the monitor.
+- **The five steps stay; the look is new** (the approved draft's design language): flat panels with hairline
+  borders, a near-black with a very slight violet cast whose lighter shades turn faintly violet (not grey), one
+  soft lavender accent, the main action in ivory, no glass, no glow in the interface.
+- **Top bar:** logo, menus (File, Edit, View, Playback, Help), the piece's title with an unsaved-changes dot,
+  undo / redo, a settings pop-up (theme, language, interface sounds — moved out of the step list) and Render.
+- **Step 3 ends in a transport and a timeline:** previous / next note, a round play button, time, the current
+  bar and tempo; then the ruler, the video parts (intro screens · score · outro screens), the markers (tempo
+  words, rit. lines, repeats, diamonds), the tempo map with its diamonds and the recording's waveform, with a
+  playhead; a click jumps there. The tempo tools (diamond, tempo list, start tempo, music offset, recording
+  check) sit in the timeline's bar; the video and its settings are side by side above.
+- **Signs where words do not fit:** a marker or a short video part shows its sign (♩ ↘ 𝄆 ◆, T / ▶) when its name
+  has no room, and the page-bar actions of step 3 (templates, strip image, save) and the timeline tools are
+  icons — the full names are in the tooltips.
+
 - **Inter** for text and numbers (equal-width digits, open zero); Noto for Japanese and Chinese.
 - Trial build: its own name and profile ("Eqo Partitura 1.1.3", portable exe only, no Start-menu shortcut), so it
   runs beside the installed app without touching it; it starts from a copy of the installed app's settings and
   uses the same saved projects.
+
+### Fixed
+- **Dense passages no longer stutter in the preview.** The halo of the lit notes was a CSS filter on each lit
+  element of the whole score drawing; it is now drawn on one canvas behind the score, the same way the video
+  draws it (a blurred shadow of each shape in its staff's colour). Measured on a dense prelude over 10 s of
+  playback: frames over 33 ms went from about 120 to 3.
 
 ## [1.1.2] - 2026-12-08
 

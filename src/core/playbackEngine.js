@@ -30,17 +30,70 @@ function clearFlow(el) {
   if (el._flowGrad) { el._flowGrad.remove(); el._flowGrad = null; }
 }
 
-/** Inline look of an element (opacity, halo, white-hot flash) — cleared by clearLook. */
+/** Inline look of an element (opacity; its halo and white-hot flash are drawn by _drawGlow) — cleared by clearLook.
+ *  1.1.3: no CSS filter any more. A drop-shadow filter on every lit element of the big score drawing was what made
+ *  dense passages stutter (measured: 100+ frames over 33 ms in 10 s with it, none without). */
 function applyLook(el, look) {
   el.style.opacity = look.alpha >= 0.999 ? "" : look.alpha.toFixed(3);
-  const r = (6 * (look.glow || 1)).toFixed(1);
-  const fl = look.flash || 0;
-  el.style.filter = `drop-shadow(0 0 ${r}px var(--note-glow))` +
-    (fl > 0.02 ? ` drop-shadow(0 0 ${(1.5 + 3 * fl).toFixed(1)}px rgba(255,255,255,${(0.9 * fl).toFixed(3)})) brightness(${(1 + 0.5 * fl).toFixed(3)})` : "");
+  el._look = look;
 }
 function clearLook(el) {
   el.style.opacity = "";
-  el.style.filter = "";
+  el._look = null;
+}
+
+const GLOW_SHAPES = "path, rect, polygon, polyline, ellipse, circle, line";
+const GLOW_OFF = 30000; // the shape is drawn this far off the canvas: only its shadow (the halo) lands on it
+
+/** A lit element's outline for the glow canvas: Path2D per shape, each with its matrix to the score track's
+ *  top-left (CSS px), and the beam-part clip if it has one. null: nothing to draw (text: its CSS glow stays). */
+function glowGeometry(el, trackRect) {
+  const shapes = el.matches(GLOW_SHAPES) ? [el] : [...el.querySelectorAll(GLOW_SHAPES)];
+  if (!shapes.length) return null;
+  const toTrack = new DOMMatrix([1, 0, 0, 1, -trackRect.left, -trackRect.top]);
+  const rel = (node) => {
+    const m = node.getScreenCTM && node.getScreenCTM();
+    return m ? toTrack.multiply(new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f])) : null;
+  };
+  const out = { parts: [], clip: null, x0: Infinity, x1: -Infinity };
+  for (const sh of shapes) {
+    const m = rel(sh);
+    if (!m) continue;
+    const a = (n) => parseFloat(sh.getAttribute(n)) || 0;
+    const p = new Path2D();
+    const tag = sh.tagName.toLowerCase();
+    if (tag === "path") { const d = sh.getAttribute("d"); if (!d) continue; p.addPath(new Path2D(d)); }
+    else if (tag === "rect") p.rect(a("x"), a("y"), a("width"), a("height"));
+    else if (tag === "circle") p.ellipse(a("cx"), a("cy"), a("r"), a("r"), 0, 0, Math.PI * 2);
+    else if (tag === "ellipse") p.ellipse(a("cx"), a("cy"), a("rx"), a("ry"), 0, 0, Math.PI * 2);
+    else if (tag === "line") { p.moveTo(a("x1"), a("y1")); p.lineTo(a("x2"), a("y2")); }
+    else {
+      const pts = (sh.getAttribute("points") || "").trim().split(/[\s,]+/).map(Number);
+      for (let i = 0; i + 1 < pts.length; i += 2) i ? p.lineTo(pts[i], pts[i + 1]) : p.moveTo(pts[i], pts[i + 1]);
+      if (tag === "polygon") p.closePath();
+    }
+    const fillAttr = sh.getAttribute("fill");
+    const strokeAttr = sh.getAttribute("stroke");
+    const fill = fillAttr !== "none" && tag !== "line";
+    const stroke = !!strokeAttr && strokeAttr !== "none";
+    if (!fill && !stroke) continue;
+    let b = null;
+    try { b = sh.getBoundingClientRect(); } catch (_) { /* not rendered */ }
+    if (b) { out.x0 = Math.min(out.x0, b.left - trackRect.left); out.x1 = Math.max(out.x1, b.right - trackRect.left); }
+    out.parts.push({ p, m, fill, stroke, lw: parseFloat(sh.getAttribute("stroke-width")) || 1 });
+  }
+  // a beam's lit part (timelineBuilder beamCopy) shows only inside its clip rectangle
+  const clipRef = /url\(#([^)]+)\)/.exec(el.getAttribute("clip-path") || "");
+  if (clipRef) {
+    const r = el.ownerSVGElement && el.ownerSVGElement.querySelector(`#${CSS.escape(clipRef[1])} rect`);
+    const m = rel(el);
+    if (r && m) {
+      const c = new Path2D();
+      c.rect(+r.getAttribute("x"), +r.getAttribute("y"), +r.getAttribute("width"), +r.getAttribute("height"));
+      out.clip = { p: c, m };
+    }
+  }
+  return out.parts.length ? out : null;
 }
 
 export class PlaybackEngine {
@@ -558,7 +611,7 @@ export class PlaybackEngine {
     const active = t >= 0 ? this.getActiveItemsAt(t) : [];
     this._applyFx(active, t); // animated glows change every frame
     const key = active.length ? active.map((it) => it.startTime + ":" + it.endTime).join("|") : "";
-    if (key === this._activeKey) return;
+    if (key === this._activeKey) { this._drawGlow(); return; }
     this._activeKey = key;
 
     const next = new Map();
@@ -572,6 +625,81 @@ export class PlaybackEngine {
       el.classList.toggle("glow-b", slot === 1);
     }
     this._lit = next;
+    this._drawGlow();
+  }
+
+  /** The halo of the lit notes, as the video draws it (a blurred shadow of each shape in its staff's colour),
+   *  on one canvas behind the score — instead of a CSS filter on each element. Also called when the score moves. */
+  _drawGlow() {
+    let cv = this._glowCanvas;
+    if (!cv || !cv.isConnected) {
+      cv = this._glowCanvas = document.createElement("canvas");
+      cv.className = "glow-canvas";
+      this.trackEl.before(cv);
+      this._glowGeo = new WeakMap();
+    }
+    const vw = this.viewportEl.clientWidth;
+    const vh = this.viewportEl.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.max(1, Math.round(vw * dpr));
+    const H = Math.max(1, Math.round(vh * dpr));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (!this._lit.size) return;
+    const vr = this.viewportEl.getBoundingClientRect();
+    const tr = this.trackEl.getBoundingClientRect();
+    // a new layout (zoom, size, a new score): outlines measured again
+    const key = `${Math.round(tr.width)}x${Math.round(tr.height)}|${vw}x${vh}`;
+    if (key !== this._glowKey) { this._glowKey = key; this._glowGeo = new WeakMap(); }
+    const now = performance.now();
+    if (!this._glowColors || now - this._glowColorsAt > 400) {
+      const cs = getComputedStyle(document.documentElement);
+      const c1 = cs.getPropertyValue("--active-note-color").trim() || "#ff0000";
+      this._glowColors = [c1, cs.getPropertyValue("--active-note-color-2").trim() || c1];
+      this._glowColorsAt = now;
+    }
+    const ox = tr.left - vr.left;
+    const oy = tr.top - vr.top;
+    const shade = (g, color, blur, alpha) => {
+      if (g.clip) {
+        const c = g.clip.m;
+        ctx.save();
+        ctx.setTransform(dpr * c.a, dpr * c.b, dpr * c.c, dpr * c.d, dpr * (c.e + ox), dpr * (c.f + oy));
+        ctx.clip(g.clip.p);
+      }
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = blur * dpr;
+      ctx.shadowOffsetX = GLOW_OFF;
+      for (const part of g.parts) {
+        const m = part.m;
+        ctx.setTransform(dpr * m.a, dpr * m.b, dpr * m.c, dpr * m.d, dpr * (m.e + ox) - GLOW_OFF, dpr * (m.f + oy));
+        if (part.fill) ctx.fill(part.p);
+        if (part.stroke) { ctx.lineWidth = part.lw; ctx.stroke(part.p); }
+      }
+      if (g.clip) ctx.restore();
+    };
+    ctx.fillStyle = "#000";
+    ctx.strokeStyle = "#000";
+    for (const [el, slot] of this._lit) {
+      let g = this._glowGeo.get(el);
+      if (g === undefined) {
+        g = glowGeometry(el, tr);
+        this._glowGeo.set(el, g);
+        el.classList.toggle("glow-css", !g); // text: the CSS halo stays (few elements)
+      }
+      if (!g || g.x1 + ox < -40 || g.x0 + ox > vw + 40) continue;
+      const look = el._look;
+      const alpha = look ? look.alpha : 1;
+      if (!(alpha > 0.01)) continue;
+      shade(g, this._glowColors[slot === 1 ? 1 : 0], 6 * ((look && look.glow) || 1), alpha);
+      const fl = (look && look.flash) || 0;
+      if (fl > 0.02) shade(g, "rgba(255,255,255,0.9)", 1.5 + 3 * fl, alpha * fl);
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = "transparent";
   }
 
   /** Each lit item's own animated glow (glowFx.fxLook): a look (opacity / halo / flash) or a moving fill. */
@@ -666,5 +794,6 @@ export class PlaybackEngine {
     const translateX = viewportCenter - noteX;
     this.trackEl.style.transform = `translate(${translateX}px, -50%)`;
     this.trackEl.dataset.currentX = String(translateX);
+    if (!this.isPlaying && this._lit.size) this._drawGlow(); // paused and moved: the halos move along
   }
 }
